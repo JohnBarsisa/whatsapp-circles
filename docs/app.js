@@ -40,7 +40,7 @@ function popup(title,body){
   modal.innerHTML=`<div class="row sep"><h2>${esc(title)}</h2>${btn('close','','close','ghost','aria-label="Close"')}</div><div>${body}</div><div role="alert" class="error" id="err"></div>`;
   if(!modal.open)modal.showModal()
 }
-function closePop(){modal.close();modal.replaceChildren()}
+function closePop(){clearImport();modal.close();modal.replaceChildren()}
 modal.oncancel=e=>{e.preventDefault();pending=null;activityPreview=null;closePop()};
 function change(){dirty=!demo}
 function render(){
@@ -54,11 +54,11 @@ function heading(title,sub,buttons=''){return `<div class="title row sep"><div><
 function hero(tag,title,body,buttons){return `<section class="hero"><div><div class="eyebrow">${tag}</div><h2>${title}</h2><p>${body}</p><div class="actions">${buttons}</div></div>${art}</section>`}
 function peopleView(){
   const n=data.people.length;
-  main.innerHTML=heading('Your people',n?`${n} number${n===1?'':'s'} · ${data.people.filter(p=>p.activity).length} with chat activity${demo?' · Sample list':''}`:'Find the right people for each greeting.',demo?btn('exit','Exit sample')+btn('import','Import contacts','upload','primary'):btn('add','Add person','plus')+btn('import','Import contacts','upload','primary'))+
-  (!n?hero('Getting started','Bring your contacts together','Import an iPhone contact list or try a sample to explore groups, birthdays and personalised greetings.',btn('sample','Try sample list','people','primary')+btn('restore','Open saved file','lock','ghost')):
+  main.innerHTML=heading('Your people',n?`${n} number${n===1?'':'s'} · ${data.people.filter(p=>p.activity).length} with chat activity${demo?' · Sample list':''}`:'Organise conversations and plan personal greetings.',demo?btn('exit','Exit sample')+btn('import','Import contacts','upload','primary'):btn('add','Add person','plus')+btn('import','Import contacts','upload')+btn('bulk','Import chats','draft','primary'))+
+  (!n?hero(desktop?'Circles V2 · Windows':'Circles V2 · Personal WhatsApp','Your chats, sorted into circles','Import a backup on Windows or a batch of CSV files here. Review suggested groups, then save your list with a passphrase.',btn('sample','Try sample list','people','primary')+btn('restore','Open saved file','lock','ghost')):
   demo?hero('Sample list','Who’s on your mind?','Choose a circle or filter by activity. Select people below to try a greeting with fictional contacts.',btn('week','Upcoming birthdays','date')+btn('recent','Recent chats','','ghost')):'')+
   `<div id="chips" class="chips"></div><div class="toolbar"><div class="search">${icon('search')}<input id="query" aria-label="Search people" type="search" placeholder="Search name or number" value="${esc(f.q)}"></div>
-  ${select('activity','Chat activity',{any:'All activity',recent:'Last 30 days',regular:'8+ days in 90',quiet:'Quiet for 90+ days',known:'With chat data',unknown:'No chat data'},f.activity)}
+  ${select('activity','Chat activity',{any:'All activity',recent:'Last 30 days',regular:'8+ days in 90',Frequent:'Frequent · 20+ days',Regular:'Regular · 8–19 days',Occasional:'Occasional · 1–7 days','One-sided':'One-sided',quiet:'Quiet for 90+ days',known:'With chat data',unknown:'No chat data'},f.activity)}
   ${select('birth','Birthday',{any:'All birthdays',today:'Today',week:'Next 7 days',fortnight:'Within 14 days',month:'Next 30 days',known:'Has birthday',missing:'No birthday'},f.birth)}
   ${select('status','Eligibility',{all:'All statuses',ready:'Eligible',muted:'Excluded'},f.status)}
   ${btn('queries','Lists'+(data.queries.length?' ('+data.queries.length+')':''),'save')}</div>
@@ -79,10 +79,10 @@ function list(){
     const s=stats(p,now),c=groups.indexOf(p.group),initials=p.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
     return `<div class="entry ${chosen.has(p.id)?'picked':''}"><input type="checkbox" data-key="${p.id}" aria-label="Select ${esc(p.name)}" ${p.mute?'disabled':''} ${chosen.has(p.id)?'checked':''}>
     <button class="person" data-action="edit" data-id="${p.id}"><span class="avatar c${c}">${esc(initials)}</span><span>${esc(p.name)}<small>${esc(p.phone)}${p.multi?' · Multiple numbers':''}</small></span></button>
-    <div class="gcol"><span class="pill c${c}">${p.group}</span> ${p.mute?'<strong class="danger">Excluded</strong>':''}</div>
-    <div class="activitycol">${p.activity?`${s.age?s.age+'d ago':'Today'} <span class="note">${s.days} active days / 90</span>`:btn('chat','Add chat','','small ghost',`data-id="${p.id}"`)}</div>
+    <div class="gcol"><span class="pill c${c}">${p.group}</span> ${p.auto?'<small class="note">Suggested</small>':''} ${p.mute?'<strong class="danger">Excluded</strong>':''}</div>
+    <div class="activitycol">${p.activity?`${s.age?s.age+'d ago':'Today'} <span class="note">${s.days} day${s.days===1?"":"s"} / 90 · ${Bulk.pattern(p.activity,now)}</span>`:btn('chat','Add chat','','small ghost',`data-id="${p.id}"`)}</div>
     <div class="birthcol ${!p.b?'none':''}">${p.b?s.until===0?'🎂 Today':simple(nextDate(p.b)):'—'}</div>${btn('edit','','edit','ghost more',`aria-label="Edit ${esc(p.name)}" data-id="${p.id}"`)}</div>`
-  }).join(''):`<div class="empty"><h3>${n?'No matches':'Your list is empty'}</h3><p>${n?'Try a different circle or a wider date range.':'Add a person or import a .vcf file to get started.'}</p>${n?btn('reset','Clear filters'):btn('help','View import guide')}</div>`)+'</div>'+(shown.length>limit?btn('more','Show more','','ghost'):'');
+  }).join(''):`<div class="empty"><h3>${n?'No matches':'Your list is empty'}</h3><p>${n?'Try a different circle or a wider date range.':'Start with contacts or import your chat activity.'}</p>${n?btn('reset','Clear filters'):btn('help','View import guide')}</div>`)+'</div>'+(shown.length>limit?btn('more','Show more','','ghost'):'');
   $('#all').indeterminate=eligible.some(p=>chosen.has(p.id))&&!eligible.every(p=>chosen.has(p.id));
   $('#all').onchange=e=>{chosen=new Set(e.target.checked?eligible.map(p=>p.id):[]);list()};
   $('#dock').innerHTML=chosen.size?`<div class="dock row sep"><strong>${chosen.size} selected</strong><div class="actions">${btn('none','Clear','','ghost')}${btn('assign','Group')}${btn('compose','Write','draft','primary')}</div></div>`:''
@@ -110,7 +110,7 @@ async function parse(){
   <div class="review">${pending.slice(0,100).map(p=>`<div class="rule break">${esc(p.name)} · ${esc(p.phone)}${p.b?' · '+simple(nextDate(p.b)):''}</div>`).join('')}</div>${pending.length>100?'<p>Showing the first 100.</p>':''}<div class="actions">${btn('import','Back')}${btn('confirmImport','Import '+pending.length,'upload','primary',pending.length?'':'disabled')}</div>`)
 }
 function edit(p){
-  popup(p?'Edit person':'Add person',`<form id="personForm"><label>Full name<input required maxlength="120" name="name" value="${esc(p?.name)}"></label>
+  popup(p?'Edit person':'Add person',`<form id="personForm">${bulkSummary(p?.activity)}<label>Full name<input required maxlength="120" name="name" value="${esc(p?.name)}"></label>
   <label>WhatsApp number<input name="phone" required type="tel" placeholder="+234… or 080…" value="${esc(p?.phone)}" ${demo?'readonly':''}></label>
   <div class="grid"><label>Greeting name<input name="nick" maxlength="50" placeholder="First name" value="${esc(p?.nick)}"></label><label>Birthday (MM-DD)<input name="b" placeholder="03-25" maxlength="5" value="${esc(p?.b)}"></label></div>
   <label>Circle${select('target','Circle',groupsObj,p?.group||'Unsorted')}</label>
@@ -121,7 +121,7 @@ function edit(p){
     e.preventDefault();const fields=new FormData(e.target),phone=demo?p.phone:normal(fields.get('phone')),name=fields.get('name').trim(),b=birthday(fields.get('b'));
     if(!name||!phone||(!b&&fields.get('b')))return $('#err').textContent='Check the name, international number and birthday (MM-DD).';
     if(data.people.some(r=>r.phone===phone&&p!==r))return $('#err').textContent='This number is already in your list.';
-    const row={id:p?.id||id(),name,phone,b,group:$('#target').value,mute:fields.has('mute'),nick:fields.get('nick').trim(),activity:p?.phone===phone?p.activity:null,multi:p?.multi||false};
+    const row={id:p?.id||id(),name,phone,b,manual:true,auto:false,group:$('#target').value,mute:fields.has('mute'),nick:fields.get('nick').trim(),activity:p?.phone===phone?p.activity:null,multi:p?.multi||false};
     if(p)Object.assign(p,row);else data.people.push(row);
     data.drafts=data.drafts.filter(d=>d.id!==row.id);chosen.clear();f=defaults();done()
   }
@@ -210,7 +210,7 @@ function drafts(){
   const selected=$('.review .selected');$('.review').scrollTop=selected.offsetTop-$('.review').offsetTop
 }
 function vault(){
-  popup('My files',`<p>Contacts, activity totals, saved lists and drafts live in this tab. Save a password-protected file to use them again.</p>
+  popup('My files',`<p>Contacts, activity totals, saved lists and drafts live in this tab. Save a password-protected file to use them again. Keep the latest copy private.</p>
   <div class="actions">${btn('save','Save encrypted file','lock','primary',demo||!data.people.length?'disabled':'')}${btn('restore','Open saved file','upload')}</div>
   <p class="note">No automatic backup. Keep the newest copy somewhere private. Clearing this tab leaves downloaded files and calendar entries intact.</p>${btn('wipe','Clear this session','','danger')}`)
 }
@@ -250,7 +250,7 @@ function checkFile(x){
   for(const d of x.drafts)if(!x.people.some(p=>p.id===d.id&&!p.mute)||!['Ready','Done','Skipped','Scheduled'].includes(d.state)||!str(d.msg))throw Error()
 }
 function help(){
-  popup('How it works',`<h3>1 · Bring in contacts</h3><p>On iPhone, open Contacts → Lists. Hold a list → Export. Include names, numbers and birthdays. Save the .vcf to Files, then choose Import contacts. Select a circle per list or group people later.</p>
+  popup('How it works',`<h3>Bulk import on Windows</h3><p>Open a saved file or import contacts first for better name matching. Choose Import chats. Use the local Windows launcher for an Apple backup, or select iMazing CSV files here. Confirm one-to-one matches before applying.</p><h3>How suggestions work</h3><p>Family and business labels use names. Regular two-way activity can suggest Friends. Over 90 days, Frequent starts at 20 active days, Regular at 8 and Occasional below 8. One-sided means fewer than 10% in one direction across at least 20 known records. Dormant starts at 90 days since the last record. Unknown means no activity data.</p><h3>1 · Bring in contacts</h3><p>On iPhone, open Contacts → Lists. Hold a list → Export. Include names, numbers and birthdays. Save the .vcf to Files, then choose Import contacts. Select a circle per list or group people later.</p>
   <h3>2 · Find the right people</h3><p>Choose any circles together. Activity, birthday and status filters narrow the result. Lists saves the filters. The top checkbox selects every eligible match, including rows below the page limit.</p>
   <h3>3 · Add chat activity if useful</h3><p>Open a person to add a one-to-one text export. Counts cover both sides. Eight active days in the last 90 is a filter, never a relationship label. No chat data means unknown.</p>
   <h3>4 · Review each message</h3><p>Choose Write, review names, then open one draft at a time. Use Occasions for calendar reminders. Save an encrypted file before closing the tab.</p><p class="note">This independent tool doesn’t sign in to WhatsApp or detect who has an account. Excluding a number here doesn’t block it on your phone.</p>`)
@@ -262,6 +262,7 @@ document.addEventListener('click',async e=>{
   const {action:a,id:k,i}=target.dataset,p=person(k);
   try{
     if(['people','drafts','occasions'].includes(a)){go(a);return}
+    if(['bulk','readBackup','readCSV','batchNone','batchSafe','batchPage','batchNext','batchBack','applyBulk'].includes(a)){await bulkAction(a);return}
     switch(a){
       case 'sample':start(true);render();break;
       case 'exit':start();render();break;
@@ -290,7 +291,7 @@ document.addEventListener('click',async e=>{
       case 'none':chosen.clear();list();break;
       case 'more':limit+=80;list();break;
       case 'assign':popup('Group '+chosen.size+' people',`<label>Move to${select('target','Circle',groupsObj,'Friends')}</label>${btn('setGroup','Apply circle','','primary')}`);break;
-      case 'setGroup':for(let row of available())row.group=$('#target').value;chosen.clear();done();break;
+      case 'setGroup':for(let row of available()){row.group=$('#target').value;row.manual=true;row.auto=false}chosen.clear();done();break;
       case 'queries':queries();break;
       case 'saveQuery':{
         let label=$('#listName').value.trim();if(!label||data.queries.some(r=>r.label===label))throw Error('Choose a new list name.');

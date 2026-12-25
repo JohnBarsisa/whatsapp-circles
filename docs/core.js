@@ -1,5 +1,5 @@
 'use strict';
-const groups=['Close family','Family','Close friends','Friends','Acquaintances','Work','Unsorted'];
+const groups=['Close family','Family','Close friends','Friends','Acquaintances','Work','Unsorted','Vendors'];
 const dayMs=86400000;
 function today(){return new Date(Date.now()+3600000).toISOString().slice(0,10)}
 function iso(d){return new Date(d).toISOString().slice(0,10)}
@@ -72,7 +72,7 @@ function match(p,f,now=today()){
   const s=stats(p,now);
   return (!f.groups.length||f.groups.includes(p.group))&&
     [p.name,p.nick,p.phone].join(' ').toLowerCase().includes(f.q.trim().toLowerCase())&&
-    ({any:true,recent:s.age<30,regular:s.days>=8,quiet:s.age>=90&&!!p.activity,unknown:!p.activity,known:!!p.activity})[f.activity]&&
+    (typeof Bulk!=='undefined'&&Bulk.pattern(p.activity,now)===f.activity||({any:true,recent:s.age<30,regular:s.days>=8,quiet:s.age>=90&&!!p.activity,unknown:!p.activity,known:!!p.activity})[f.activity])&&
     ({any:true,today:s.until===0,week:s.until<7,fortnight:s.until<=14,month:s.until<30,known:!!p.b,missing:!p.b})[f.birth]&&
     ({all:true,ready:!p.mute,muted:p.mute})[f.status]
 }
@@ -111,4 +111,4 @@ async function unpack(file,password){
   const result=await crypto.subtle.decrypt({name:'AES-GCM',iv:v.slice(20,32)},k,v.slice(32));
   return JSON.parse(new TextDecoder().decode(result))
 }
-if(typeof module!=='undefined')module.exports={normal,birthday,nextDate,parseCards,chat,stats,match,fill,wa,calendar,pack,unpack};
+if(typeof module!=='undefined')module.exports={today,dateGap,iso,normal,birthday,nextDate,parseCards,chat,stats,match,fill,wa,calendar,pack,unpack};

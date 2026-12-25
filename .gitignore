@@ -9,3 +9,10 @@ node_modules/
 .DS_Store
 private/
 
+*.sqlite*
+*.db*
+*.tsv
+*.xlsx
+*.plist
+MobileSync/
+Backup/
