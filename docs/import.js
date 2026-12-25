@@ -6,18 +6,22 @@ const patterns=['Frequent','Regular','Occasional','One-sided','Dormant','Unknown
 const asNum=n=>Number(n||0).toLocaleString('en-GB');
 const bulkSummary=a=>a&&Number.isSafeInteger(a.sent)?`<div class="metrics"><div><b>${asNum(a.count)}</b>Records</div><div><b>${asNum(a.sent)}</b>Sent</div><div><b>${asNum(a.received)}</b>Received</div></div><small>${esc(a.first)} to ${esc(a.last)} · ${esc(Bulk.pattern(a))}${a.count>a.sent+a.received?' · '+asNum(a.count-a.sent-a.received)+' unknown direction':''}</small>`:'';
 let batchView=null;
-function clearImport(){batchView=null;modal.classList.remove('wide')}
+function clearImport(){if(cancelScan)cancelScan();batchView=null;modal.classList.remove('wide')}
 function openImport(){
   clearImport();
   modal.classList.add('wide');
-  popup('Import WhatsApp chats',`<p>One bulk import for your personal account. Review suggested circles before applying them. ${demo?'Importing replaces the sample.':''}</p>
+  popup('Import WhatsApp chats',`<p>Import into the ${activeProfile} profile. Review suggested circles before applying them. ${demo?'Importing replaces the sample.':''}</p>
   <div class="routes">
     <section class="route">
-      <span class="eyebrow">${desktop?'On this PC':'Windows launcher'}</span>
-      <h3>iPhone backup</h3>
-      <p>${desktop?'Choose Manifest.db in a completed, readable Apple Devices backup, or a copy of ChatStorage.sqlite.':'Download the project, extract it, then open Start-Circles.cmd with Node.js 24 LTS installed. Choose Import chats in that window.'}</p>
-      ${desktop?btn('readBackup','Choose backup','upload','primary'):`<a class="btn primary" href="${packageLink}" target="_blank" rel="noopener noreferrer">${icon('down')}Download Windows ZIP</a>`}
-      <p class="note">Encrypted backup? Leave it encrypted and use the CSV option. <a target="_blank" rel="noreferrer" href="${guideLink}">Windows guide</a></p>
+      ${activeProfile==='Business'?'<h3>Business contacts</h3><p>Use a compatible CSV or import contact cards from People. Direct iPhone backup reading is for the Personal profile.</p>':`<span class="eyebrow">Read on this device</span><h3>iPhone backup</h3>
+      <p>On a computer, choose the device folder containing <b>Manifest.db</b> from a completed Apple Devices backup. Chrome and Edge support the folder picker.</p>
+      ${btn('folder','Choose backup folder','upload','primary')}
+      <p class="note">Personal WhatsApp only. Files stay on this device. A folder grant is read-only. Encrypted backup? Keep it encrypted and use CSV.</p>
+      <details><summary>Other backup options</summary>
+      <label>Standalone ChatStorage.sqlite<input id="dbFile" type="file" multiple></label><small>Only use a complete snapshot with no separate journal.</small>
+      ${btn('standalone','Read database','','small')}
+      ${desktop?btn('readBackup','Windows file picker','upload'): `<a class="btn" href="${packageLink}" rel="noreferrer" target="_blank">Windows launcher</a>`}</details>
+      <a target="_blank" rel="noreferrer" href="${guideLink}">Find my backup on Windows</a>`}
     </section>
     <section class="route">
       <span class="eyebrow">Browser import</span><h3>iMazing CSV</h3>
@@ -37,7 +41,7 @@ async function readBatch(mode){
   lock(true);$('#err').textContent='';
   try{
     let batch;
-    if(mode==='readBackup'){
+    if(mode==='folder'||mode==='standalone'){batch=await browserBackup(mode,status)}else if(mode==='readBackup'){
       if(!desktop)throw Error('Open the Windows launcher first.');
       status.textContent='Choose the database in the Windows dialog. Large backups can take several minutes.';
       const res=await fetch('./read-backup',{method:'POST',headers:{'X-Circles':'local'},cache:'no-store'});
@@ -55,10 +59,11 @@ async function readBatch(mode){
     }
     if(!status.isConnected)return;
     const rows=Bulk.prepare(batch,demo?[]:data.people);
+    if(!demo)Season.learn(rows,data.people);
     if(!rows.length)throw Error(`No usable direct chats. ${batch.counts.groups} groups or feeds, ${batch.counts.unresolved} unresolved chats, ${batch.counts.invalid} invalid rows. Check date order and the export format.`);
     batchView={rows,counts:batch.counts,scope:'all',query:'',page:0};
     openReview()
-  }catch(e){if(status.isConnected){status.textContent='';$('#err').textContent=e.message}}
+  }catch(e){if(status.isConnected){status.textContent='';$('#err').textContent=e.name==='AbortError'?'No folder selected.':e.name==='NotAllowedError'?'Folder access was declined. Choose a backup you trust or use CSV.':e.message}}
   finally{if(status.isConnected)lock(false)}
 }
 function openReview(){
@@ -118,7 +123,7 @@ function renderBatch(){
 }
 function bulkAction(a){
   if(a==='bulk')openImport();
-  else if(a==='readBackup'||a==='readCSV')return readBatch(a);
+  else if(['folder','standalone','readBackup','readCSV'].includes(a))return readBatch(a);
   else if(a==='batchNone'||a==='batchSafe'){
     for(const r of batchView.rows)r.selected=a==='batchSafe'&&!r.verify&&!!r.phone;
     renderBatch()

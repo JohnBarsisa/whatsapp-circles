@@ -22,12 +22,12 @@ const select=(id,label,o,v)=>`<select id="${id}" aria-label="${label}">${opts(o,
 const groupsObj=Object.fromEntries(groups.map(g=>[g,g]));
 const id=()=>crypto.randomUUID();
 const simple=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-const defaults=()=>({q:'',groups:[],activity:'any',birth:'any',status:'all'});
+const defaults=()=>({sort:"default",q:'',groups:[],activity:'any',birth:'any',status:'all'});
 const presets={'Christmas':'Merry Christmas, {first}! Wishing you and your family a peaceful day filled with good food and laughter. 🎄','Birthday':'Happy birthday, {first}! I’m grateful for you and praying this new year brings you good health, joy and answered prayers. 🎂','New Year':'Happy New Year, {first}! Wishing you a wonderful year of growth, good health and great memories.','Check-in':'Hi {first}, you crossed my mind today. How have you been?','Custom':''};
 let data,chosen,f,view,index,limit,dirty,demo,toastTimer;
 function start(sample=false){
-  demo=sample;chosen=new Set();f=defaults();view='people';index=0;limit=80;dirty=false;
-  data={people:[],queries:[],drafts:[],preset:'Christmas',body:presets.Christmas};
+  eventName='Christmas';demo=sample;chosen=new Set();f=defaults();view='people';index=0;limit=80;dirty=false;
+  data={profile:activeProfile,people:[],queries:[],drafts:[],preset:'Christmas',body:presets.Christmas};
   if(sample)data.people=['Amara Okafor','Daniel Bello','Tomi Adebayo','Grace Musa','Noah Lewis','Ada Eze','Maya Adams','Emeka Obi'].map((name,i)=>{
     let last=iso(Date.parse(today())-[1,4,16,122,0,5,90,23][i]*dayMs);
     return {id:id(),name,nick:'',phone:'Sample '+(i+1),group:groups[[0,2,3,4,1,5,6,3][i]],b:i===2?'':iso(Date.parse(today())+[4,0,30,100,9,64,120,230][i]*dayMs).slice(5),activity:i===2?null:{last,days:Array.from({length:i%2?4:15},(_,j)=>iso(Date.parse(last)-j*dayMs)),count:92},mute:false}
@@ -40,14 +40,15 @@ function popup(title,body){
   modal.innerHTML=`<div class="row sep"><h2>${esc(title)}</h2>${btn('close','','close','ghost','aria-label="Close"')}</div><div>${body}</div><div role="alert" class="error" id="err"></div>`;
   if(!modal.open)modal.showModal()
 }
-function closePop(){clearImport();modal.close();modal.replaceChildren()}
+function closePop(){editing=null;clearImport();modal.close();modal.replaceChildren()}
 modal.oncancel=e=>{e.preventDefault();pending=null;activityPreview=null;closePop()};
 function change(){dirty=!demo}
 function render(){
-  $('#nav').innerHTML=[['people','People','people'],['occasions','Occasions','date'],['drafts','Drafts'+(data.drafts.length?' · '+data.drafts.length:''),'draft']].map(([a,t,i])=>btn(a,t,i,view===a?'active':'')).join('');
+  $('#prefs').textContent=activeProfile+' ▾';
+  $('#nav').innerHTML=[['people','People','people'],['insights','Insights',''],['occasions','Occasions','date'],['drafts','Drafts'+(data.drafts.length?' · '+data.drafts.length:''),'draft']].map(([a,t,i])=>btn(a,t,i,view===a?'active':'')).join('');
   $('#vault').innerHTML=icon('lock')+(dirty?'Save list':'My files');
   $('#foot').innerHTML=`<div class="row sep"><small>${demo?'Fictional sample · WhatsApp disabled':dirty?'Unsaved changes · Save an encrypted file before leaving.':'Session only · Your contacts stay in this tab.'}</small>${btn('help','How it works','','small ghost')}</div>`;
-  if(view==='people')peopleView();else if(view==='occasions')occasions();else drafts()
+  if(view==='people')peopleView();else if(view==='insights')charts();else if(view==='occasions')occasions();else drafts()
 }
 function go(page){view=page;render();window.scrollTo(0,0)}
 function heading(title,sub,buttons=''){return `<div class="title row sep"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="actions">${buttons}</div></div>`}
@@ -55,30 +56,42 @@ function hero(tag,title,body,buttons){return `<section class="hero"><div><div cl
 function peopleView(){
   const n=data.people.length;
   main.innerHTML=heading('Your people',n?`${n} number${n===1?'':'s'} · ${data.people.filter(p=>p.activity).length} with chat activity${demo?' · Sample list':''}`:'Organise conversations and plan personal greetings.',demo?btn('exit','Exit sample')+btn('import','Import contacts','upload','primary'):btn('add','Add person','plus')+btn('import','Import contacts','upload')+btn('bulk','Import chats','draft','primary'))+
-  (!n?hero(desktop?'Circles V2 · Windows':'Circles V2 · Personal WhatsApp','Your chats, sorted into circles','Import a backup on Windows or a batch of CSV files here. Review suggested groups, then save your list with a passphrase.',btn('sample','Try sample list','people','primary')+btn('restore','Open saved file','lock','ghost')):
-  demo?hero('Sample list','Who’s on your mind?','Choose a circle or filter by activity. Select people below to try a greeting with fictional contacts.',btn('week','Upcoming birthdays','date')+btn('recent','Recent chats','','ghost')):'')+
-  `<div id="chips" class="chips"></div><div class="toolbar"><div class="search">${icon('search')}<input id="query" aria-label="Search people" type="search" placeholder="Search name or number" value="${esc(f.q)}"></div>
+  campaign()+searchBox()+
+  `<div id="filters"></div><div id="chips" class="chips"></div><div class="toolbar"><div class="search">${icon('search')}<input id="query" aria-label="Search people" type="search" placeholder="Search name or number" value="${esc(f.q)}"></div>
   ${select('activity','Chat activity',{any:'All activity',recent:'Last 30 days',regular:'8+ days in 90',Frequent:'Frequent · 20+ days',Regular:'Regular · 8–19 days',Occasional:'Occasional · 1–7 days','One-sided':'One-sided',quiet:'Quiet for 90+ days',known:'With chat data',unknown:'No chat data'},f.activity)}
   ${select('birth','Birthday',{any:'All birthdays',today:'Today',week:'Next 7 days',fortnight:'Within 14 days',month:'Next 30 days',known:'Has birthday',missing:'No birthday'},f.birth)}
   ${select('status','Eligibility',{all:'All statuses',ready:'Eligible',muted:'Excluded'},f.status)}
-  ${btn('queries','Lists'+(data.queries.length?' ('+data.queries.length+')':''),'save')}</div>
+  ${select('sort','Sort by',{default:'Sort by',name:'Name A–Z',recent:'Last chat',volume:'Most messages',birthday:'Birthday'},f.sort)}</div>
   <div id="summary"></div><div id="list"></div><div id="dock"></div>`;
+  $('#smartForm').onsubmit=e=>{e.preventDefault();applyWords($('#smart').value)};
+  $('#sort').onchange=e=>{f.sort=e.target.value;list()};
   $('#query').oninput=e=>{f.q=e.target.value;resetMatches()};
   for(const k of ['activity','birth','status'])$('#'+k).onchange=e=>{f[k]=e.target.value;resetMatches()};
   list()
 }
 function resetMatches(){chosen.clear();limit=80;list()}
-function matches(){let now=today();return data.people.filter(p=>match(p,f,now))}
+function matches(){
+  const now=today(),ledger=new Map();
+  for(const d of data.drafts)if((d.period||Season.eventId(data.preset,now))===Season.eventId(eventName,now)&&['Done','Scheduled'].includes(d.state))ledger.set(d.id,d.state);
+  return sortPeople(data.people.filter(p=>{
+    if(!match(p,f,now)||!Season.matches(p,f.smart,now))return false;
+    const state=p.occasions?.[Season.eventId(eventName,now)]||ledger.get(p.id);
+    if(f.smart?.pending&&state)return false;
+    if(f.ledger&&(p.mute?'Excluded':state||'Remaining')!==f.ledger)return false;
+    return true
+  }),now)
+}
 function list(){
   const shown=matches(),eligible=shown.filter(p=>!p.mute),n=data.people.length;
   $('#chips').innerHTML=['All people',...groups].map((g,i)=>`<button data-action="group" data-i="${i}" aria-pressed="${i?f.groups.includes(g):!f.groups.length}">${g} <span class="count">${i?data.people.filter(p=>p.group===g).length:n}</span></button>`).join('');
-  $('#summary').innerHTML=JSON.stringify(f)!==JSON.stringify(defaults())?`<div class="row sep"><small>${shown.length} matches · ${eligible.length} eligible</small>${btn('reset','Reset filters','close','ghost small')}</div>`:'';
+  $('#filters').innerHTML=filterLabel()+(f.ledger?'<span class="pill c2">'+esc(f.ledger)+'</span>':'');
+  $('#summary').innerHTML=`<div class="row sep"><div class="actions"><b>${shown.length} matches</b><small>${eligible.length} eligible</small>${JSON.stringify(f)!==JSON.stringify(defaults())?btn('reset','Reset filters','close','ghost small'):''}</div><div class="actions">${btn('allMatches','Select matches','','small',eligible.length?'':'disabled')}${btn('greetMatches','Write greetings','draft','small primary',eligible.length?'':'disabled')}</div></div>`;
   const now=today();
   $('#list').innerHTML=`<div class="table"><div class="head"><input id="all" type="checkbox" aria-label="Select all eligible matches" ${eligible.length?'':'disabled'} ${eligible.length&&eligible.every(p=>chosen.has(p.id))?'checked':''}><span>Contact</span><span>Circle</span><span>Last chat</span><span class="birthcol">Birthday</span><span></span></div>`+
   (shown.length?shown.slice(0,limit).map(p=>{
     const s=stats(p,now),c=groups.indexOf(p.group),initials=p.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
     return `<div class="entry ${chosen.has(p.id)?'picked':''}"><input type="checkbox" data-key="${p.id}" aria-label="Select ${esc(p.name)}" ${p.mute?'disabled':''} ${chosen.has(p.id)?'checked':''}>
-    <button class="person" data-action="edit" data-id="${p.id}"><span class="avatar c${c}">${esc(initials)}</span><span>${esc(p.name)}<small>${esc(p.phone)}${p.multi?' · Multiple numbers':''}</small></span></button>
+    <button class="person" data-action="edit" data-id="${p.id}"><span class="avatar c${c}">${esc(initials)}</span><span>${esc(p.name)}<small>${esc(p.phone)}${p.multi?' · Multiple numbers':''}${seenFor(p)?' · '+esc(seenFor(p)):''}</small></span></button>
     <div class="gcol"><span class="pill c${c}">${p.group}</span> ${p.auto?'<small class="note">Suggested</small>':''} ${p.mute?'<strong class="danger">Excluded</strong>':''}</div>
     <div class="activitycol">${p.activity?`${s.age?s.age+'d ago':'Today'} <span class="note">${s.days} day${s.days===1?"":"s"} / 90 · ${Bulk.pattern(p.activity,now)}</span>`:btn('chat','Add chat','','small ghost',`data-id="${p.id}"`)}</div>
     <div class="birthcol ${!p.b?'none':''}">${p.b?s.until===0?'🎂 Today':simple(nextDate(p.b)):'—'}</div>${btn('edit','','edit','ghost more',`aria-label="Edit ${esc(p.name)}" data-id="${p.id}"`)}</div>`
@@ -92,7 +105,7 @@ function importPop(){
   <label>Contact cards (.vcf)<input type="file" id="cards" accept=".vcf,text/vcard,text/x-vcard"></label>
   <label>Local mobile numbers${select('region','Local number format',{NG:'Nigeria (+234)',GB:'UK (+44)',INT:'International only'},'NG')}</label>
   <p class="note">Use +country code for other countries. Each distinct number gets its own row. Check the right number before drafting.</p>
-  <label>Circle for new numbers${select('target','Circle',groupsObj,'Unsorted')}</label>${btn('parse','Review import','arrow','primary')}`)
+  <label>Circle for new numbers${select('target','Circle',{Auto:'Suggest from names',...groupsObj},'Auto')}</label>${btn('parse','Review import','arrow','primary')}`)
 }
 let pending=null;
 async function readText(input){
@@ -105,9 +118,10 @@ async function parse(){
   if(!form.isConnected)return;
   const seen=new Set(demo?[]:data.people.map(p=>p.phone));let dupe=0;
   pending=[];
-  for(const p of result.rows){if(seen.has(p.phone)){dupe++;continue}seen.add(p.phone);pending.push({...p,id:id(),group})}
-  popup('Review import',`<p>${pending.length} new numbers in ${group}. ${dupe} duplicates ignored, ${result.skipped} cards skipped, ${result.invalid} unsupported numbers. ${result.extra} cards have multiple numbers. Existing entries stay unchanged.</p>
-  <div class="review">${pending.slice(0,100).map(p=>`<div class="rule break">${esc(p.name)} · ${esc(p.phone)}${p.b?' · '+simple(nextDate(p.b)):''}</div>`).join('')}</div>${pending.length>100?'<p>Showing the first 100.</p>':''}<div class="actions">${btn('import','Back')}${btn('confirmImport','Import '+pending.length,'upload','primary',pending.length?'':'disabled')}</div>`)
+  for(const p of result.rows){if(seen.has(p.phone)){dupe++;continue}seen.add(p.phone);const guess=group==='Auto'?Bulk.suggest(p.name,null).group:group;
+    pending.push({...p,id:id(),group:guess,auto:group==='Auto'&&guess!=='Unsorted',manual:group!=='Auto'&&guess!=='Unsorted'})}
+  popup('Review import',`<p>${pending.length} new numbers · ${group==="Auto"?"automatic circle suggestions":esc(group)}. ${dupe} duplicates ignored, ${result.skipped} cards skipped, ${result.invalid} unsupported numbers. ${result.extra} cards have multiple numbers. Existing entries stay unchanged.</p>
+  <div class="review">${pending.slice(0,100).map(p=>`<div class="rule break">${esc(p.name)} · ${esc(p.phone)} · ${esc(p.group)}${p.b?' · '+simple(nextDate(p.b)):''}</div>`).join('')}</div>${pending.length>100?'<p>Showing the first 100.</p>':''}<div class="actions">${btn('import','Back')}${btn('confirmImport','Import '+pending.length,'upload','primary',pending.length?'':'disabled')}</div>`)
 }
 function edit(p){
   popup(p?'Edit person':'Add person',`<form id="personForm">${bulkSummary(p?.activity)}<label>Full name<input required maxlength="120" name="name" value="${esc(p?.name)}"></label>
@@ -122,7 +136,7 @@ function edit(p){
     if(!name||!phone||(!b&&fields.get('b')))return $('#err').textContent='Check the name, international number and birthday (MM-DD).';
     if(data.people.some(r=>r.phone===phone&&p!==r))return $('#err').textContent='This number is already in your list.';
     const row={id:p?.id||id(),name,phone,b,manual:true,auto:false,group:$('#target').value,mute:fields.has('mute'),nick:fields.get('nick').trim(),activity:p?.phone===phone?p.activity:null,multi:p?.multi||false};
-    if(p)Object.assign(p,row);else data.people.push(row);
+    if(p&&p.phone!==phone){delete p.occasions}if(p)Object.assign(p,row);else data.people.push(row);
     data.drafts=data.drafts.filter(d=>d.id!==row.id);chosen.clear();f=defaults();done()
   }
 }
@@ -155,7 +169,7 @@ function occasions(){
   <div id="custom" hidden><label>Reminder title<input id="customName" maxlength="70"></label><label>Date (MM-DD)<input id="customDate" placeholder="12-24"></label></div>
   <p class="note">Birthday events include names. Use a private calendar. February 29 repeats only in leap years. Reimporting may create duplicates. Changes here won’t update imported events.</p>
   ${btn('calendar','Download .ics','down','primary',demo?'disabled':'')}<div class="error" id="issue"></div></div>
-  <div class="card"><h3>Seasonal greetings</h3><p>Pick a saved list in People, select recipients and choose Write. In WhatsApp, hold Send to schedule each message 10 minutes to 14 days ahead if available. Reminders never send messages.</p>${btn('people','Choose people','people')}</div></div></div>`;
+  <div class="card"><h3>Seasonal greetings</h3><p>Pick a saved list in People, select recipients and choose Write. Use WhatsApp’s scheduling option if available. Reminders never send messages.</p>${btn('people','Choose people','people')}</div></div></div>`;
   $('#occasion').onchange=e=>$('#custom').hidden=e.target.value!=='custom'
 }
 function makeCalendar(){
@@ -172,47 +186,28 @@ function makeCalendar(){
   if(!items.length)return $('#issue').textContent='Check the date, title or selected birthdays.';
   $('#issue').textContent='';download(new Blob([calendar(items)],{type:'text/calendar;charset=utf-8'}),'circles.ics')
 }
-function compose(people,preset){
-  if(!people.length)return;
-  const t=preset||data.preset;
-  popup('Write a greeting',`<p>${people.length} selected · one draft per number. ${data.drafts.length?'Creating drafts replaces your current queue.':''}</p>
-  <div class="review">${people.map(p=>`<label class="check"><input type="checkbox" value="${p.id}" checked>${esc(p.name)} · ${esc(p.phone)}${p.multi?' (check number)':''}</label>`).join('')}</div>
-  <label>Template${select('preset','Template',Object.fromEntries(Object.keys(presets).map(k=>[k,k])),t)}</label>
-  <label>Message<textarea id="body" rows="4" maxlength="1000">${esc(preset?presets[t]:data.body)}</textarea></label>
-  <small>{first} uses the greeting name or first word. {name} uses the full name.</small>
-  <div class="bubble" id="example"></div>${btn('generate','Create drafts','arrow','primary')}`);
-  const preview=()=>{let first=$('.review input:checked');$('#example').textContent=first?fill($('#body').value,person(first.value)):'Select a recipient.'};
-  $('#preset').onchange=e=>{$('#body').value=presets[e.target.value];preview()};
-  $('#body').oninput=preview;$('.review').onchange=preview;preview()
-}
-function generate(){
-  const people=Array.from(modal.querySelectorAll('.review input:checked'),el=>person(el.value)).filter(p=>p&&!p.mute),body=$('#body').value.trim();
-  if(!people.length||!body)throw Error('Select a recipient and enter a greeting.');
-  data.preset=$('#preset').value;data.body=body;
-  if(data.drafts.length&&!confirm('Replace all drafts, including any previous status labels?'))return;
-  data.drafts=people.map(p=>({id:p.id,msg:fill(body,p),state:'Ready'}));
-  index=0;chosen.clear();change();closePop();go('drafts')
-}
+function compose(people,preset){composer(people,preset)}
 function drafts(){
   const ds=data.drafts;
   main.innerHTML=heading('Your drafts',ds.length?`${ds.filter(d=>d.state==='Ready').length} ready · ${ds.filter(d=>d.state==='Done').length} marked done · ${ds.filter(d=>d.state==='Scheduled').length} scheduled · ${ds.filter(d=>d.state==='Skipped').length} skipped`:'Prepare individual messages before opening WhatsApp.',btn('people','Choose people','people'));
   if(!ds.length){main.innerHTML+=hero('New greeting','Start with your people','Select one or more contacts in People and choose Write to create personalised drafts.',btn('people','Go to people','arrow','primary'));return}
   index=Math.min(index,ds.length-1);
-  const d=ds[index],p=person(d.id);
-  main.innerHTML+=`<div class="split"><div class="card"><div class="row sep"><h2>${esc(data.preset)}</h2>${btn('clearQueue','Clear drafts','','small danger')}</div>
+  const directory=new Map(data.people.map(p=>[p.id,p]));
+  const d=ds[index],p=directory.get(d.id);
+  main.innerHTML+=`<div class="split"><div class="card"><div class="row sep"><h2>${esc(d.event||data.preset)}</h2>${btn('clearQueue','Clear drafts','','small danger')}</div>
   <p>${demo?'Sample list · opening WhatsApp is disabled.':'One at a time · check each name and number.'}</p>
-  <div class="review">${ds.map((r,i)=>`<button data-action="pickDraft" data-i="${i}" class="${index===i?'selected':''}"><span class="break">${esc(person(r.id).name)} · ${r.state}</span></button>`).join('')}</div></div>
+  <div class="review">${ds.map((r,i)=>`<button data-action="pickDraft" data-i="${i}" class="${index===i?'selected':''}"><span class="break">${esc(directory.get(r.id).name)} · ${esc(r.event||data.preset)} · ${r.state}</span></button>`).join('')}</div></div>
   <div class="card"><h2 class="break">${esc(p.name)}</h2><small>${esc(p.phone)} · ${esc(p.group)} · ${d.state}${p.b?' · Birthday '+simple(nextDate(p.b)):''}</small>
   <label>Personal message<textarea id="msg" rows="5" maxlength="1500" ${d.state!=='Ready'?'readonly':''}>${esc(d.msg)}</textarea></label>
-  <p class="note">Opening WhatsApp shares this number and draft with WhatsApp. Verify the sending account and recipient, then tap Send or hold Send to schedule 10 minutes to 14 days ahead if available. Mark your choice here afterwards. These labels don’t send, reschedule or cancel anything.</p>
-  <div class="actions">${d.state==='Ready'?btn('open','Open WhatsApp','arrow','primary',demo||p.mute?'disabled':'')+btn('mark','Mark done')+btn('scheduled','Mark scheduled')+btn('skip','Skip','','ghost'):btn('reopen','Return to queue')}</div><div id="issue" class="error"></div></div></div>`;
+  <p class="note">Opening WhatsApp shares this number and draft with WhatsApp. Verify the sending account and recipient, then tap Send. Use WhatsApp’s scheduling option if available. Mark your choice here afterwards. These labels don’t send, reschedule or cancel anything.</p>
+  <div class="actions">${d.state==='Ready'?btn('open','Open WhatsApp','arrow','primary',demo||p.mute?'disabled':'')+btn('copy','Copy message')+btn('mark','Mark done')+btn('scheduled','Mark scheduled')+btn('skip','Skip','','ghost'):btn('reopen','Return to queue')}</div><div id="issue" class="error"></div></div></div>`;
   $('#msg').oninput=e=>{d.msg=e.target.value;change();if(!demo){$('#vault').innerHTML=icon('lock')+'Save list';$('#foot small').textContent='Unsaved changes · Save before leaving.'}};
   const selected=$('.review .selected');$('.review').scrollTop=selected.offsetTop-$('.review').offsetTop
 }
 function vault(){
   popup('My files',`<p>Contacts, activity totals, saved lists and drafts live in this tab. Save a password-protected file to use them again. Keep the latest copy private.</p>
   <div class="actions">${btn('save','Save encrypted file','lock','primary',demo||!data.people.length?'disabled':'')}${btn('restore','Open saved file','upload')}</div>
-  <p class="note">No automatic backup. Keep the newest copy somewhere private. Clearing this tab leaves downloaded files and calendar entries intact.</p>${btn('wipe','Clear this session','','danger')}`)
+  <p class="note">No automatic backup. Keep the newest copy somewhere private. Clearing this tab leaves downloaded files and calendar entries intact.</p>${btn('wipe','Clear current profile','','danger')}`)
 }
 function passwordPop(mode){
   popup(mode==='save'?'Save encrypted file':'Open saved file',`<p>${mode==='save'?'Use a unique passphrase of at least 12 characters. A lost passphrase cannot be recovered.':'Opening a file replaces this session. Save your current changes first.'}</p>
@@ -227,12 +222,13 @@ function passwordPop(mode){
     el.disabled=true;
     try{
       if(mode==='save'){
-        const blob=await pack(data,pw);if(!form.isConnected)return;
-        download(blob,'Circles-'+today()+'.circles')
+        data.holiday=eventName;const blob=await pack(data,pw);if(!form.isConnected)return;
+        download(blob,'Circles-'+activeProfile+'-'+today()+'.circles')
       }else{
         let file=$('#backup').files[0];if(file.size>50000000)throw Error();
         const x=await unpack(file,pw);if(!form.isConnected)return;
-        checkFile(x);start();data=x
+        if((x.profile||'Personal')!==activeProfile){$('#err').textContent='This file belongs to another profile. Switch profiles first.';return}
+        checkFile(x);start();data=x;data.profile=activeProfile;eventName=x.holiday==='New Year'?'New Year':'Christmas';for(const d of data.drafts){d.event=d.event||data.preset;d.period=d.period||Season.eventId(d.event);if(['Done','Scheduled'].includes(d.state))setState(d,d.state)}
       }
       dirty=false;closePop();render();notify(mode==='save'?'Download requested. Check your Files app.':'File unlocked in this tab.')
     }catch{if(form.isConnected)$('#err').textContent='Could not process file. Check the passphrase and file format.'}finally{el.disabled=false}
@@ -242,16 +238,17 @@ function checkFile(x){
   const seen=new Set();const str=v=>typeof v==='string';
   for(const p of x.people){
     if(!str(p.id)||!/^[\da-f-]{36}$/.test(p.id)||seen.has(p.id)||!str(p.name)||!p.name.trim()||!str(p.nick)||!str(p.phone)||!p.phone||normal(p.phone)!==p.phone||!groups.includes(p.group)||!str(p.b)||birthday(p.b)!==p.b)throw Error();
+    if(p.occasions&&Object.values(p.occasions).some(s=>!['Done','Scheduled'].includes(s)))throw Error();
     if(p.activity&&(!Array.isArray(p.activity.days)||!/^\d{4}-\d\d-\d\d$/.test(p.activity.last)))throw Error();
     seen.add(p.id)
   }
   if(!Array.isArray(x.queries)||!Array.isArray(x.drafts)||!Object.hasOwn(presets,x.preset)||!str(x.body))throw Error();
-  for(const r of x.queries)if(!str(r.label)||!Array.isArray(r.f.groups)||!r.f.groups.every(g=>groups.includes(g))||!str(r.f.q))throw Error();
-  for(const d of x.drafts)if(!x.people.some(p=>p.id===d.id&&!p.mute)||!['Ready','Done','Skipped','Scheduled'].includes(d.state)||!str(d.msg))throw Error()
+  for(const r of x.queries){if(r.f.words){r.f.smart=Season.parse(r.f.words)}else delete r.f.smart;if(!str(r.label)||!Array.isArray(r.f.groups)||!r.f.groups.every(g=>groups.includes(g))||!str(r.f.q))throw Error()}
+  for(const d of x.drafts)if((d.event&&!Object.hasOwn(presets,d.event))||!x.people.some(p=>p.id===d.id&&!p.mute)||!['Ready','Done','Skipped','Scheduled'].includes(d.state)||!str(d.msg))throw Error()
 }
 function help(){
-  popup('How it works',`<h3>Bulk import on Windows</h3><p>Open a saved file or import contacts first for better name matching. Choose Import chats. Use the local Windows launcher for an Apple backup, or select iMazing CSV files here. Confirm one-to-one matches before applying.</p><h3>How suggestions work</h3><p>Family and business labels use names. Regular two-way activity can suggest Friends. Over 90 days, Frequent starts at 20 active days, Regular at 8 and Occasional below 8. One-sided means fewer than 10% in one direction across at least 20 known records. Dormant starts at 90 days since the last record. Unknown means no activity data.</p><h3>1 · Bring in contacts</h3><p>On iPhone, open Contacts → Lists. Hold a list → Export. Include names, numbers and birthdays. Save the .vcf to Files, then choose Import contacts. Select a circle per list or group people later.</p>
-  <h3>2 · Find the right people</h3><p>Choose any circles together. Activity, birthday and status filters narrow the result. Lists saves the filters. The top checkbox selects every eligible match, including rows below the page limit.</p>
+  popup('How it works',`<h3>Bulk import in your browser</h3><p>Open a saved file or import contacts first for better name matching. Choose Import chats. Choose the folder containing Manifest.db in Chrome or Edge. For encrypted backups, export CSV with iMazing. Confirm one-to-one matches before applying.</p><h3>How suggestions work</h3><p>Family and business labels use names. Regular two-way activity can suggest Friends. Over 90 days, Frequent starts at 20 active days, Regular at 8 and Occasional below 8. One-sided means fewer than 10% in one direction across at least 20 known records. Dormant starts at 90 days since the last record. Unknown means no activity data.</p><h3>1 · Bring in contacts</h3><p>On iPhone, open Contacts → Lists. Hold a list → Export. Include names, numbers and birthdays. Save the .vcf to Files, then choose Import contacts. Select a circle per list or group people later.</p>
+  <h3>2 · Find the right people</h3><p>Choose any circles together. Activity, birthday and status filters narrow the result. Try “family and friends except work” or “friends with at least 20 messages”. Saved lists stores the filters. The top checkbox selects every eligible match, including rows below the page limit.</p>
   <h3>3 · Add chat activity if useful</h3><p>Open a person to add a one-to-one text export. Counts cover both sides. Eight active days in the last 90 is a filter, never a relationship label. No chat data means unknown.</p>
   <h3>4 · Review each message</h3><p>Choose Write, review names, then open one draft at a time. Use Occasions for calendar reminders. Save an encrypted file before closing the tab.</p><p class="note">This independent tool doesn’t sign in to WhatsApp or detect who has an account. Excluding a number here doesn’t block it on your phone.</p>`)
 }
@@ -261,9 +258,23 @@ document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-action]');if(!target)return;e.preventDefault();
   const {action:a,id:k,i}=target.dataset,p=person(k);
   try{
-    if(['people','drafts','occasions'].includes(a)){go(a);return}
-    if(['bulk','readBackup','readCSV','batchNone','batchSafe','batchPage','batchNext','batchBack','applyBulk'].includes(a)){await bulkAction(a);return}
+    if(['people','drafts','occasions','insights'].includes(a)){go(a);return}
+    if(['bulk','folder','standalone','readBackup','readCSV','batchNone','batchSafe','batchPage','batchNext','batchBack','applyBulk'].includes(a)){await bulkAction(a);return}
     switch(a){
+      case 'prefs':prefs();break;
+      case 'install':if(installEvent){await installEvent.prompt();installEvent=null;closePop()}break;
+      case 'profile':switchProfile();break;
+      case 'export':downloadExcel();break;
+      case 'holiday':audience();break;
+      case 'event':eventName=eventName==='Christmas'?'New Year':'Christmas';chosen.clear();peopleView();break;
+      case 'quick':applyWords(quickQueries[i][1]);break;
+      case 'chart':{
+        const {kind,value}=target.dataset;f=defaults();
+        if(kind==='group')f.groups=[value];else if(kind==='activity')f.activity=value;else f.ledger=value;
+        chosen.clear();go('people');break}
+      case 'allMatches':chosen=new Set(matches().filter(p=>!p.mute).map(p=>p.id));list();break;
+      case 'greetMatches':compose(chosen.size?available():matches().filter(p=>!p.mute),f.smart?.birth||['today','week','fortnight','month'].includes(f.birth)?'Birthday':eventName);break;
+      case 'skipGreeted':for(const el of modal.querySelectorAll('#recipientList input:checked'))if(seenFor(person(el.value),editing.event))el.checked=false;previewMessage();break;
       case 'sample':start(true);render();break;
       case 'exit':start();render();break;
       case 'close':pending=null;activityPreview=null;closePop();break;
@@ -296,25 +307,28 @@ document.addEventListener('click',async e=>{
       case 'saveQuery':{
         let label=$('#listName').value.trim();if(!label||data.queries.some(r=>r.label===label))throw Error('Choose a new list name.');
         data.queries.push({label,f:structuredClone(f)});done();notify('List saved in this session.');break}
-      case 'useQuery':f=structuredClone(data.queries[i].f);chosen.clear();closePop();peopleView();break;
+      case 'useQuery':f={...defaults(),...structuredClone(data.queries[i].f)};chosen.clear();closePop();peopleView();break;
       case 'dropQuery':data.queries.splice(+i,1);done();break;
       case 'calendar':makeCalendar();break;
-      case 'compose':compose(available(),f.birth==='today'||f.birth==='week'||f.birth==='fortnight'||f.birth==='month'?'Birthday':null);break;
+      case 'compose':compose(available(),f.smart?.birth||f.birth==='today'||f.birth==='week'||f.birth==='fortnight'||f.birth==='month'?'Birthday':null);break;
       case 'wish':compose([p],'Birthday');break;
-      case 'generate':generate();break;
+      case 'generate':generateDrafts();break;
       case 'pickDraft':index=+i;drafts();break;
       case 'open':{
         let d=data.drafts[index],r=person(d.id);if(!demo&&!r.mute&&d.state==='Ready')window.open(wa(r.phone,d.msg),'_blank','noopener,noreferrer');break}
+      case 'copy':{
+        try{await navigator.clipboard.writeText(data.drafts[index].msg);notify('Greeting copied. Check the recipient before pasting.')}
+        catch{$('#msg').select();notify('Copy the selected message using your device’s Copy command.')}break}
       case 'mark':case 'scheduled':case 'skip':case 'reopen':{
-        const ds=data.drafts;ds[index].state=a==='mark'?'Done':a==='scheduled'?'Scheduled':a==='skip'?'Skipped':'Ready';
+        const ds=data.drafts;setState(ds[index],a==='mark'?'Done':a==='scheduled'?'Scheduled':a==='skip'?'Skipped':'Ready');
         if(a!=='reopen'){const n=ds.findIndex(v=>v.state==='Ready');if(n>=0)index=n}
         change();render();break}
-      case 'clearQueue':if(confirm('Clear all drafts in this session?')){data.drafts=[];change();render()}break;
+      case 'clearQueue':if(confirm('Clear all drafts? Completed and scheduled marks stay saved with your contacts.')){data.drafts=[];change();render()}break;
       case 'vault':vault();break;
       case 'save':case 'restore':passwordPop(a);break;
-      case 'wipe':if(confirm('Clear this session, including any unsaved changes?')){closePop();start();pending=null;activityPreview=null;render()}break
+      case 'wipe':if(confirm('Clear the '+activeProfile+' profile in this tab, including unsaved changes?')){closePop();start();pending=null;activityPreview=null;render()}break
     }
   }catch(err){let out=$('#err')||$('#issue');if(out)out.textContent=err.message;else notify(err.message)}
 });
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}});
-start();render();
+window.addEventListener('beforeunload',e=>{if(hasUnsaved()){e.preventDefault();e.returnValue=true}});
+setupV3();start();render();

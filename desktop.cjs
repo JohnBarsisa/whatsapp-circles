@@ -29,7 +29,7 @@ async function choose(){
 }
 function launch(picker=choose){
   const prefix='/'+crypto.randomBytes(24).toString('hex')+'/';
-  const files=['index.html','style.css','app.js','core.js','bulk.js','import.js'];
+  const files=['index.html','style.css','app.js','core.js','bulk.js','import.js','season.js','workspace.js','folder.js','reader.js','excel.js','app.webmanifest','icon-192.png','icon-512.png'];
   let busy=false;
   const server=http.createServer(async(req,res)=>{
     const host='127.0.0.1:'+server.address().port;
@@ -56,7 +56,8 @@ function launch(picker=choose){
       return
     }
     if(req.method!=='GET'||!files.includes(name))return fail(404);
-    const mime=name.endsWith('html')?'text/html':name.endsWith('css')?'text/css':'text/javascript';
+    if(name.endsWith('.png')){res.setHeader('Content-Type','image/png');res.end(fs.readFileSync(path.join(__dirname,'docs',name)));return}
+    const mime=name.endsWith('webmanifest')?'application/manifest+json':name.endsWith('html')?'text/html':name.endsWith('css')?'text/css':'text/javascript';
     res.setHeader('Content-Type',mime+'; charset=utf-8');
     let body=fs.readFileSync(path.join(__dirname,'docs',name),'utf8');
     if(name==='index.html')body=body.replace("connect-src 'none'","connect-src 'self'").replace('<head>','<head><meta name="circles-desktop" content="windows">');
@@ -69,7 +70,7 @@ function launch(picker=choose){
 }
 if(require.main===module){
   launch().then(({url})=>{
-    console.log('Circles V2 is running on this PC. Keep this window open.\n'+url+'\nPress Ctrl+C after saving your encrypted list.');
+    console.log('Circles V3 is running on this PC. Keep this window open.\n'+url+'\nPress Ctrl+C after saving your encrypted list.');
     if(process.platform==='win32')execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],err=>{if(err)console.log('Open the local link shown above in Edge or Chrome.')})
   }).catch(()=>{console.error('Could not start Circles. Check that the app was extracted and Node.js 24 LTS is installed.');process.exitCode=1})
 }
