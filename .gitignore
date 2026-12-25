@@ -1,0 +1,11 @@
+*.vcf
+*.txt
+*.circles
+*.ics
+*.csv
+*.zip
+.env*
+node_modules/
+.DS_Store
+private/
+
