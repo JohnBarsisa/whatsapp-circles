@@ -40,8 +40,8 @@ async function readBatch(mode){
   const lock=v=>modal.querySelectorAll('.route button').forEach(b=>b.disabled=v);
   lock(true);$('#err').textContent='';
   try{
-    let batch;
-    if(mode==='folder'||mode==='standalone'){batch=await browserBackup(mode,status)}else if(mode==='readBackup'){
+    let batch;const source=mode==='refresh'?sources.get(data):{};
+    if(mode==='folder'||mode==='refresh'||mode==='standalone'){batch=await browserBackup(mode,status,source)}else if(mode==='readBackup'){
       if(!desktop)throw Error('Open the Windows launcher first.');
       status.textContent='Choose the database in the Windows dialog. Large backups can take several minutes.';
       const res=await fetch('./read-backup',{method:'POST',headers:{'X-Circles':'local'},cache:'no-store'});
@@ -61,7 +61,7 @@ async function readBatch(mode){
     const rows=Bulk.prepare(batch,demo?[]:data.people);
     if(!demo)Season.learn(rows,data.people);
     if(!rows.length)throw Error(`No usable direct chats. ${batch.counts.groups} groups or feeds, ${batch.counts.unresolved} unresolved chats, ${batch.counts.invalid} invalid rows. Check date order and the export format.`);
-    batchView={rows,counts:batch.counts,scope:'all',query:'',page:0};
+    batchView={rows,source,mode,counts:batch.counts,scope:'all',query:'',page:0};
     openReview()
   }catch(e){if(status.isConnected){status.textContent='';$('#err').textContent=e.name==='AbortError'?'No folder selected.':e.name==='NotAllowedError'?'Folder access was declined. Choose a backup you trust or use CSV.':e.message}}
   finally{if(status.isConnected)lock(false)}
@@ -135,6 +135,8 @@ function bulkAction(a){
     const n=batchView.rows.filter(r=>r.selected).length;
     const merged=Bulk.merge(demo?[]:data.people,batchView.rows);
     if(demo)start();
+    if(batchView.source.dir)sources.set(data,batchView.source);else sources.delete(data);
+    data.snapshot={date:today(),count:n,label:batchView.source.dir?'iPhone backup':batchView.mode==='readCSV'?'CSV':'Database'};
     data.people=merged;chosen.clear();f=defaults();limit=80;done();
     notify(`${n} chats applied. Save an encrypted list before closing.`)
   }

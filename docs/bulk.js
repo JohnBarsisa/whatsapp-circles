@@ -1,6 +1,7 @@
 'use strict';
 // Shared importer. Never keep message bodies. Day buckets use the last 90 calendar days.
 const Bulk=(()=>{
+  const signals=typeof module==='undefined'?Signals:require('./signals.js');
   const core=typeof module==='undefined'?{normal,today,dateGap,iso}:require('./core.js');
   const clean=s=>String(s||'').replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g,'').trim().slice(0,150);
   const key=s=>clean(s).normalize('NFKC').toLowerCase().replace(/[\s()_.\-]+/g,'');
@@ -29,7 +30,7 @@ const Bulk=(()=>{
     if(!t.first||d<t.first)t.first=d;
     if(core.dateGap(now,d)<90)t.days.add(d)
   }
-  function finish(t){return {...t,days:[...t.days].sort()}}
+  function finish(t){return signals.final({...t,days:[...t.days].sort()})}
   function pattern(t,now=core.today()){
     if(!t)return 'Unknown';
     if(core.dateGap(now,t.last)>=90)return 'Dormant';
@@ -44,16 +45,18 @@ const Bulk=(()=>{
     let group='Unsorted',reason='Too little evidence to suggest a relationship.';
     if(/\b(vendor|mechanic|plumber|electrician|tailor|logistics|pharmacy|salon|laundry|dispatch|catering|repairs?|barber|supplies|delivery|store|shop)\b/.test(n)){
       group='Vendors';reason='Service or shop label in the saved name.'
-    }else if(/^(?:my\s+)?(mum|mom|mummy|mommy|dad|daddy|papa|mama|wife|husband|daughter|son|brother|sister)\b/.test(n)){
+    }else if(/^(?:my\s+)?(mum|mom|mummy|mommy|dad|daddy|papa|mama|wife|husband|daughter|son|brother|sister|hubby|wifey)\b/.test(n)){
       group='Close family';reason='Immediate family term at the start of the name.'
     }else if(/\b(aunt|auntie|aunty|uncle|cousin|niece|nephew|grandma|grandpa|granny|grandad|granddad)\b/.test(n)){
       group='Family';reason='Family term in the name, possibly an honorific.'
-    }else if(/\b(work|office|colleague|manager|hr|ecowas|client|accounts|supervisor|director)\b/.test(n)){
+    }else if(/\b(work|office|colleague|coworker|co-worker|coworkers|colleagues|employer|payroll|procurement|manager|hr|ecowas|client|accounts|supervisor|director)\b/.test(n)){
       group='Work';reason='Work label in the saved name.'
-    }else if(/\b(bestie|best friend|bff)\b/.test(n)){
+    }else if(/\b(bestie|best friend|bff|best pal|bestfriend)\b/.test(n)){
       group='Close friends';reason='Friendship label in the name.'
     }else if((p==='Regular'||p==='Frequent')&&t.sent>=5&&t.received>=5){
-      group='Friends';reason='Regular two-way conversation. Could also be work.'
+      if(t.days.length>=25&&Math.min(t.sent,t.received)>=35&&Math.min(t.sent,t.received)/(t.sent+t.received)>=0.28){
+        group='Close friends';reason='25+ active days and sustained two-way activity. Check for work contacts.'
+      }else{group='Friends';reason='Regular two-way conversation. Could also be work.'}
     }else if(p==='Occasional'&&t.count>=3&&t.sent&&t.received){
       group='Acquaintances';reason='Occasional two-way contact. Limited evidence.'
     }
@@ -127,7 +130,7 @@ const Bulk=(()=>{
         if(!d||d>now){counts.invalid++;return}
         let uid=clean(row[c.uid]);
         if(uid&&!['-','0','null','n/a'].includes(uid.toLowerCase())){uid=JSON.stringify([id,uid]);if(seen.has(uid)){counts.duplicates++;return}seen.add(uid)}
-        add(x.t,d,way,now)
+        add(x.t,d,way,now);signals.track(x.t,d,way,signals.time(row[c.date]),now)
       }
     }
     function result(){
@@ -197,7 +200,7 @@ const Bulk=(()=>{
       seen.add(r.phone);
       const old=map.get(r.phone);
       const p=old?{...old}:{id:uuid(),phone:r.phone,name:r.name||r.phone,nick:'',b:'',mute:false,group:'Unsorted'};
-      p.activity=r.activity;
+      p.activity=r.activity;if(!r.locked&&!r.edited)p.reason=r.reason;
       if(!old||r.edited||(!old.manual&&(old.auto||old.group==='Unsorted'))){
         p.group=r.group;p.auto=!r.edited;p.manual=!!r.edited
       }

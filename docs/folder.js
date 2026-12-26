@@ -36,12 +36,15 @@ async function findBackup(dir,status){
   if(info.wal&&(await fileFor(info.wal)).size)throw Error('This backup contains a separate WhatsApp journal. Use the Windows reader or CSV for a consistent snapshot.');
   return await fileFor(info.file)
 }
-async function browserBackup(mode,status){
+async function browserBackup(mode,status,source={}){
   let file;
-  if(mode==='folder'){
+  if(mode==='folder'||mode==='refresh'){
     if(!window.showDirectoryPicker)throw Error('Use Chrome or Edge on your computer to choose a backup folder, or import CSV.');
     status.textContent='Select the device folder containing Manifest.db.';
-    const dir=await window.showDirectoryPicker({mode:'read'});
+    const dir=mode==='refresh'?source.dir:await window.showDirectoryPicker({mode:'read'});
+    if(!dir)throw Error('Select the backup folder again.');
+    if(mode==='refresh'&&dir.requestPermission&&await dir.requestPermission({mode:'read'})!=='granted')throw Error('Folder permission expired. Select it again.');
+    source.dir=dir;
     file=await findBackup(dir,status)
   }else{
     const selected=Array.from($('#dbFile').files);

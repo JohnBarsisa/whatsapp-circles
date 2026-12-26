@@ -29,7 +29,8 @@ async function choose(){
 }
 function launch(picker=choose){
   const prefix='/'+crypto.randomBytes(24).toString('hex')+'/';
-  const files=['index.html','style.css','app.js','core.js','bulk.js','import.js','season.js','workspace.js','folder.js','reader.js','excel.js','app.webmanifest','icon-192.png','icon-512.png'];
+  const cloud=require('./cloud.cjs'),api=cloud.gateway();
+  const files=['signals.js','guide.js','writing.js','business.js','index.html','style.css','app.js','core.js','bulk.js','import.js','season.js','workspace.js','folder.js','reader.js','excel.js','app.webmanifest','icon-192.png','icon-512.png'];
   let busy=false;
   const server=http.createServer(async(req,res)=>{
     const host='127.0.0.1:'+server.address().port;
@@ -41,6 +42,10 @@ function launch(picker=choose){
     const fail=code=>{res.writeHead(code);res.end()};
     if(req.headers.host!==host||!req.url.startsWith(prefix))return fail(404);
     const name=req.url.slice(prefix.length)||'index.html';
+    if(name==='business'){
+      if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['x-circles']!=='local')return fail(403);
+      return cloud.handle(req,res,api)
+    }
     if(name==='read-backup'){
       if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['x-circles']!=='local')return fail(403);
       if(busy)return fail(409);
@@ -70,7 +75,7 @@ function launch(picker=choose){
 }
 if(require.main===module){
   launch().then(({url})=>{
-    console.log('Circles V3 is running on this PC. Keep this window open.\n'+url+'\nPress Ctrl+C after saving your encrypted list.');
+    console.log('Circles V4 is running on this PC. Keep this window open.\n'+url+'\nPress Ctrl+C after saving your encrypted list.');
     if(process.platform==='win32')execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],err=>{if(err)console.log('Open the local link shown above in Edge or Chrome.')})
   }).catch(()=>{console.error('Could not start Circles. Check that the app was extracted and Node.js 24 LTS is installed.');process.exitCode=1})
 }

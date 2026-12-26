@@ -24,6 +24,9 @@ function switchProfile(){
 }
 const quickQueries=[
   ['Family & friends','family and friends'],
+  ['Top 10','top 10 closest contacts'],
+  ['Reconnect','people I was close to earlier this year but havent spoken to in 3 months'],
+  ['They start','people who message me first'],
   ['Recent chats','people I spoke to in the last 30 days'],
   ['Still to greet','everyone not yet greeted'],
   ['Personal only','everyone not yet greeted except vendors and work'],
@@ -35,14 +38,14 @@ function campaign(){
   const done=data.people.filter(p=>!p.mute&&seenFor(p)).length;
   return `<section class="campaign">
     <div class="seasonArt" aria-hidden="true">${art}</div>
-    <div class="intro"><div class="eyebrow">${demo?'Fictional sample':activeProfile+' · Circles V3'} &nbsp; / &nbsp; ${esc(Season.eventId(eventName).split('-').pop())}</div>
+    <div class="intro"><div class="eyebrow">${demo?'Fictional sample':activeProfile+' · Circles V4'} &nbsp; / &nbsp; ${esc(Season.eventId(eventName).split('-').pop())}</div>
     <h2>${eventName==='Christmas'?'Christmas greetings':'New Year greetings'}</h2>
-    <p>${data.people.length?asNum(done)+' marked done or scheduled · '+asNum(data.people.filter(p=>!p.mute&&!seenFor(p)).length)+' still to greet':'Start with your contacts or iPhone backup. Pick a different greeting for each circle.'}</p>
-    <div class="actions">${data.people.length?btn('holiday','Review greetings','draft','festive'):btn('sample','Try sample list','people','festive')+btn('restore','Open saved file','lock','clearWhite')}
+    <p>${data.people.length?asNum(done)+' marked done or scheduled · '+asNum(data.people.filter(p=>!p.mute&&!seenFor(p)).length)+' still to greet':'Choose a connection, review suggestions and write a personal message for each circle.'}</p>
+    <div class="actions">${data.people.length?btn('holiday','Review greetings','draft','festive'):btn('setup','Get started','arrow','festive')+btn('sample','Try sample list','people','clearWhite')+btn('restore','Open saved file','lock','clearWhite')}
     ${btn('event',eventName==='Christmas'?'New Year →':'Christmas →','','clearWhite')}</div></div></section>`
 }
 function searchBox(){
-  return `<section class="smart"><div class="row sep"><h3>Find people</h3><div class="actions">${btn('queries','Saved lists'+(data.queries.length?' ('+data.queries.length+')':''),'save','small ghost')+btn('export','Excel','down','small ghost')}</div></div>
+  return `<section class="smart"><div class="row sep"><div class="inline"><h3>Find people</h3>${btn('examples','Try a query','','small ghost')}</div><div class="actions">${btn('queries','Saved lists'+(data.queries.length?' ('+data.queries.length+')':''),'save','small ghost')+btn('export','Excel','down','small ghost')}</div></div>
   <form id="smartForm"><input id="smart" autocomplete="off" aria-label="Describe your audience" placeholder="Family and friends I spoke to in the last 30 days" value="${esc(f.words||'')}"><button class="primary">${icon('search')}Find</button></form>
   <div class="shortcuts">${quickQueries.map(([label],i)=>btn('quick',label,'','small',`data-i="${i}"`)).join('')}</div>
   <div id="parseError" role="alert"></div></section>`
@@ -51,17 +54,17 @@ function applyWords(input){
   try{
     const parsed=Season.parse(input);
     if(parsed.event&&['Christmas','New Year'].includes(parsed.event))eventName=parsed.event;
-    f={...defaults(),status:'ready',smart:parsed,words:input};
+    f={...defaults(),status:'ready',sort:parsed.rank?'score':'default',smart:parsed,words:input};
     chosen.clear();limit=80;peopleView();
     $('#filters').scrollIntoView({block:'nearest'})
   }catch(e){
-    chosen.clear();list();
-    $('#parseError').textContent=e.message+' Results below still use the previous filters.'
+    f.invalid=true;chosen.clear();list();
+    $('#parseError').textContent=e.message+' Try another query or reset filters.'
   }
 }
 function filterLabel(){
   const labels=[...(f.smart?.tags||[])];
-  if(f.smart?.pending)labels.push(eventName);
+  if(f.smart?.pending||f.smart?.completed)labels.push(eventName);
   return labels.map(t=>`<span class="pill c3">${esc(t)}</span>`).join('')
 }
 function sortPeople(rows,now){
@@ -70,7 +73,11 @@ function sortPeople(rows,now){
   if(sort==='name')rows.sort((a,b)=>a.name.localeCompare(b.name));
   if(sort==='volume')rows.sort((a,b)=>(b.activity?.count||0)-(a.activity?.count||0));
   if(sort==='birthday')rows.sort((a,b)=>stats(a,now).until-stats(b,now).until);
-  return rows
+  if(sort==='score'){
+    const scores=new Map(rows.map(p=>[p,Signals.metrics(p.activity,now).score??-1]));
+    rows.sort((a,b)=>scores.get(b)-scores.get(a))
+  }
+  return f.smart?.limit?rows.slice(0,f.smart.limit):rows
 }
 function audience(){
   const ev=f.smart?.birth||['today','week','fortnight','month'].includes(f.birth)?'Birthday':eventName;
@@ -89,7 +96,7 @@ function composer(people,preset){
     <label>Occasion${select('preset','Occasion',Object.fromEntries(Object.keys(presets).map(k=>[k,k])),event)}</label>
     <label class="check"><input type="checkbox" id="tailored" ${Season.greetings[event]?'checked':''}>Different message for each circle</label>
     <label id="groupLabel">Edit message for${select('forGroup','Edit message for',Object.fromEntries([...new Set(people.map(p=>p.group))].map(g=>[g,g])),people[0].group)}</label>
-    <label>Message<textarea id="body" rows="5" maxlength="1000"></textarea></label>
+    ${writingControls()}<label>Message<textarea id="body" rows="5" maxlength="1000"></textarea></label>
     <small>Use {first}, {name} or {year}. Greeting names override first names.</small>
     <div id="example" class="bubble"></div></div>
     <div><div class="row sep"><h3 id="recipients"></h3>${btn('skipGreeted','Remove repeats','','small')}</div>
@@ -102,7 +109,7 @@ function composer(people,preset){
   $('#forGroup').onchange=()=>refreshComposer(false);
   $('#body').oninput=e=>{editing.templates[templateKey()] = e.target.value;previewMessage()};
   $('#recipientList').onchange=()=>previewMessage();
-  update()
+  update();bindWriter()
 }
 function templateKey(g=$('#forGroup').value){return $('#tailored').checked?g:'all'}
 function templateFor(g){

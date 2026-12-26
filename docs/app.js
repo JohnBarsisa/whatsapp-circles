@@ -26,12 +26,12 @@ const defaults=()=>({sort:"default",q:'',groups:[],activity:'any',birth:'any',st
 const presets={'Christmas':'Merry Christmas, {first}! Wishing you and your family a peaceful day filled with good food and laughter. 🎄','Birthday':'Happy birthday, {first}! I’m grateful for you and praying this new year brings you good health, joy and answered prayers. 🎂','New Year':'Happy New Year, {first}! Wishing you a wonderful year of growth, good health and great memories.','Check-in':'Hi {first}, you crossed my mind today. How have you been?','Custom':''};
 let data,chosen,f,view,index,limit,dirty,demo,toastTimer;
 function start(sample=false){
-  eventName='Christmas';demo=sample;chosen=new Set();f=defaults();view='people';index=0;limit=80;dirty=false;
+  eventName=today().slice(5)>'12-25'||today().slice(5)<='01-07'?'New Year':'Christmas';demo=sample;chosen=new Set();f=defaults();view='people';index=0;limit=80;dirty=false;
   data={profile:activeProfile,people:[],queries:[],drafts:[],preset:'Christmas',body:presets.Christmas};
   if(sample)data.people=['Amara Okafor','Daniel Bello','Tomi Adebayo','Grace Musa','Noah Lewis','Ada Eze','Maya Adams','Emeka Obi'].map((name,i)=>{
     let last=iso(Date.parse(today())-[1,4,16,122,0,5,90,23][i]*dayMs);
     return {id:id(),name,nick:'',phone:'Sample '+(i+1),group:groups[[0,2,3,4,1,5,6,3][i]],b:i===2?'':iso(Date.parse(today())+[4,0,30,100,9,64,120,230][i]*dayMs).slice(5),activity:i===2?null:{last,days:Array.from({length:i%2?4:15},(_,j)=>iso(Date.parse(last)-j*dayMs)),count:92},mute:false}
-  })
+  });if(sample)demoActivity()
 }
 const person=k=>data.people.find(p=>p.id===k);
 const available=()=>data.people.filter(p=>chosen.has(p.id)&&!p.mute);
@@ -55,13 +55,13 @@ function heading(title,sub,buttons=''){return `<div class="title row sep"><div><
 function hero(tag,title,body,buttons){return `<section class="hero"><div><div class="eyebrow">${tag}</div><h2>${title}</h2><p>${body}</p><div class="actions">${buttons}</div></div>${art}</section>`}
 function peopleView(){
   const n=data.people.length;
-  main.innerHTML=heading('Your people',n?`${n} number${n===1?'':'s'} · ${data.people.filter(p=>p.activity).length} with chat activity${demo?' · Sample list':''}`:'Organise conversations and plan personal greetings.',demo?btn('exit','Exit sample')+btn('import','Import contacts','upload','primary'):btn('add','Add person','plus')+btn('import','Import contacts','upload')+btn('bulk','Import chats','draft','primary'))+
-  campaign()+searchBox()+
+  main.innerHTML=heading('Your people',n?`${n} number${n===1?'':'s'} · ${data.people.filter(p=>p.activity).length} with chat activity${demo?' · Sample list':''}`:'Find the people you want to reach.',demo?btn('exit','Exit sample')+btn('import','Import contacts','upload','primary'):(activeProfile==='Business'?btn('business','Business API','lock'):'')+btn('add','Add person','plus')+btn('import','Import contacts','upload')+btn('bulk','Import chats','draft','primary'))+
+  campaign()+jobPanel()+(n?connected()+reminders():'')+searchBox()+
   `<div id="filters"></div><div id="chips" class="chips"></div><div class="toolbar"><div class="search">${icon('search')}<input id="query" aria-label="Search people" type="search" placeholder="Search name or number" value="${esc(f.q)}"></div>
   ${select('activity','Chat activity',{any:'All activity',recent:'Last 30 days',regular:'8+ days in 90',Frequent:'Frequent · 20+ days',Regular:'Regular · 8–19 days',Occasional:'Occasional · 1–7 days','One-sided':'One-sided',quiet:'Quiet for 90+ days',known:'With chat data',unknown:'No chat data'},f.activity)}
   ${select('birth','Birthday',{any:'All birthdays',today:'Today',week:'Next 7 days',fortnight:'Within 14 days',month:'Next 30 days',known:'Has birthday',missing:'No birthday'},f.birth)}
   ${select('status','Eligibility',{all:'All statuses',ready:'Eligible',muted:'Excluded'},f.status)}
-  ${select('sort','Sort by',{default:'Sort by',name:'Name A–Z',recent:'Last chat',volume:'Most messages',birthday:'Birthday'},f.sort)}</div>
+  ${select('sort','Sort by',{default:'Sort by',name:'Name A–Z',score:'Closeness score',recent:'Last chat',volume:'Most messages',birthday:'Birthday'},f.sort)}</div>
   <div id="summary"></div><div id="list"></div><div id="dock"></div>`;
   $('#smartForm').onsubmit=e=>{e.preventDefault();applyWords($('#smart').value)};
   $('#sort').onchange=e=>{f.sort=e.target.value;list()};
@@ -71,12 +71,13 @@ function peopleView(){
 }
 function resetMatches(){chosen.clear();limit=80;list()}
 function matches(){
+  if(f.invalid)return [];
   const now=today(),ledger=new Map();
   for(const d of data.drafts)if((d.period||Season.eventId(data.preset,now))===Season.eventId(eventName,now)&&['Done','Scheduled'].includes(d.state))ledger.set(d.id,d.state);
   return sortPeople(data.people.filter(p=>{
     if(!match(p,f,now)||!Season.matches(p,f.smart,now))return false;
     const state=p.occasions?.[Season.eventId(eventName,now)]||ledger.get(p.id);
-    if(f.smart?.pending&&state)return false;
+    if(f.smart?.pending&&state||f.smart?.completed&&!state)return false;
     if(f.ledger&&(p.mute?'Excluded':state||'Remaining')!==f.ledger)return false;
     return true
   }),now)
@@ -84,7 +85,7 @@ function matches(){
 function list(){
   const shown=matches(),eligible=shown.filter(p=>!p.mute),n=data.people.length;
   $('#chips').innerHTML=['All people',...groups].map((g,i)=>`<button data-action="group" data-i="${i}" aria-pressed="${i?f.groups.includes(g):!f.groups.length}">${g} <span class="count">${i?data.people.filter(p=>p.group===g).length:n}</span></button>`).join('');
-  $('#filters').innerHTML=filterLabel()+(f.ledger?'<span class="pill c2">'+esc(f.ledger)+'</span>':'');
+  $('#filters').innerHTML=(f.invalid?'<span>Fix or reset your query to see matches.</span>':filterLabel())+(f.ledger?'<span class="pill c2">'+esc(f.ledger)+'</span>':'');
   $('#summary').innerHTML=`<div class="row sep"><div class="actions"><b>${shown.length} matches</b><small>${eligible.length} eligible</small>${JSON.stringify(f)!==JSON.stringify(defaults())?btn('reset','Reset filters','close','ghost small'):''}</div><div class="actions">${btn('allMatches','Select matches','','small',eligible.length?'':'disabled')}${btn('greetMatches','Write greetings','draft','small primary',eligible.length?'':'disabled')}</div></div>`;
   const now=today();
   $('#list').innerHTML=`<div class="table"><div class="head"><input id="all" type="checkbox" aria-label="Select all eligible matches" ${eligible.length?'':'disabled'} ${eligible.length&&eligible.every(p=>chosen.has(p.id))?'checked':''}><span>Contact</span><span>Circle</span><span>Last chat</span><span class="birthcol">Birthday</span><span></span></div>`+
@@ -93,7 +94,7 @@ function list(){
     return `<div class="entry ${chosen.has(p.id)?'picked':''}"><input type="checkbox" data-key="${p.id}" aria-label="Select ${esc(p.name)}" ${p.mute?'disabled':''} ${chosen.has(p.id)?'checked':''}>
     <button class="person" data-action="edit" data-id="${p.id}"><span class="avatar c${c}">${esc(initials)}</span><span>${esc(p.name)}<small>${esc(p.phone)}${p.multi?' · Multiple numbers':''}${seenFor(p)?' · '+esc(seenFor(p)):''}</small></span></button>
     <div class="gcol"><span class="pill c${c}">${p.group}</span> ${p.auto?'<small class="note">Suggested</small>':''} ${p.mute?'<strong class="danger">Excluded</strong>':''}</div>
-    <div class="activitycol">${p.activity?`${s.age?s.age+'d ago':'Today'} <span class="note">${s.days} day${s.days===1?"":"s"} / 90 · ${Bulk.pattern(p.activity,now)}</span>`:btn('chat','Add chat','','small ghost',`data-id="${p.id}"`)}</div>
+    <div class="activitycol">${p.activity?`${s.age?s.age+'d ago':'Today'} <span class="note">${Bulk.pattern(p.activity,now)} · Score ${scoreOf(p).score}</span>`:btn('chat','Add chat','','small ghost',`data-id="${p.id}"`)}</div>
     <div class="birthcol ${!p.b?'none':''}">${p.b?s.until===0?'🎂 Today':simple(nextDate(p.b)):'—'}</div>${btn('edit','','edit','ghost more',`aria-label="Edit ${esc(p.name)}" data-id="${p.id}"`)}</div>`
   }).join(''):`<div class="empty"><h3>${n?'No matches':'Your list is empty'}</h3><p>${n?'Try a different circle or a wider date range.':'Start with contacts or import your chat activity.'}</p>${n?btn('reset','Clear filters'):btn('help','View import guide')}</div>`)+'</div>'+(shown.length>limit?btn('more','Show more','','ghost'):'');
   $('#all').indeterminate=eligible.some(p=>chosen.has(p.id))&&!eligible.every(p=>chosen.has(p.id));
@@ -124,7 +125,7 @@ async function parse(){
   <div class="review">${pending.slice(0,100).map(p=>`<div class="rule break">${esc(p.name)} · ${esc(p.phone)} · ${esc(p.group)}${p.b?' · '+simple(nextDate(p.b)):''}</div>`).join('')}</div>${pending.length>100?'<p>Showing the first 100.</p>':''}<div class="actions">${btn('import','Back')}${btn('confirmImport','Import '+pending.length,'upload','primary',pending.length?'':'disabled')}</div>`)
 }
 function edit(p){
-  popup(p?'Edit person':'Add person',`<form id="personForm">${bulkSummary(p?.activity)}<label>Full name<input required maxlength="120" name="name" value="${esc(p?.name)}"></label>
+  popup(p?'Edit person':'Add person',`<form id="personForm">${summaryFor(p)}${bulkSummary(p?.activity)}<label>Full name<input required maxlength="120" name="name" value="${esc(p?.name)}"></label>
   <label>WhatsApp number<input name="phone" required type="tel" placeholder="+234… or 080…" value="${esc(p?.phone)}" ${demo?'readonly':''}></label>
   <div class="grid"><label>Greeting name<input name="nick" maxlength="50" placeholder="First name" value="${esc(p?.nick)}"></label><label>Birthday (MM-DD)<input name="b" placeholder="03-25" maxlength="5" value="${esc(p?.b)}"></label></div>
   <label>Circle${select('target','Circle',groupsObj,p?.group||'Unsorted')}</label>
@@ -136,7 +137,7 @@ function edit(p){
     if(!name||!phone||(!b&&fields.get('b')))return $('#err').textContent='Check the name, international number and birthday (MM-DD).';
     if(data.people.some(r=>r.phone===phone&&p!==r))return $('#err').textContent='This number is already in your list.';
     const row={id:p?.id||id(),name,phone,b,manual:true,auto:false,group:$('#target').value,mute:fields.has('mute'),nick:fields.get('nick').trim(),activity:p?.phone===phone?p.activity:null,multi:p?.multi||false};
-    if(p&&p.phone!==phone){delete p.occasions}if(p)Object.assign(p,row);else data.people.push(row);
+    if(p&&p.phone!==phone){delete p.occasions;delete p.reason;delete p.consent}if(p)Object.assign(p,row);else data.people.push(row);
     data.drafts=data.drafts.filter(d=>d.id!==row.id);chosen.clear();f=defaults();done()
   }
 }
@@ -150,7 +151,7 @@ function chatPop(p){
 function queries(){
   popup('Saved lists',`<p>Save your current filters. Dates update each time you open a list. Changing filters clears selections.</p>
   <label>List name<input id="listName" maxlength="48" placeholder="Friends I speak to often"></label>
-  ${btn('saveQuery','Save current filters','save','primary')}
+  ${btn('saveQuery','Save current filters','save','primary',f.invalid?'disabled':'')}
   <p>${esc(f.groups.join(' or ')||'All people')} · ${matches().length} matches</p>
   ${data.queries.map((r,i)=>`<div class="row sep rule"><button class="ghost break" data-action="useQuery" data-i="${i}">${esc(r.label)}</button>${btn('dropQuery','Remove','','danger small',`data-i="${i}"`)}</div>`).join('')}`)
 }
@@ -258,15 +259,27 @@ document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-action]');if(!target)return;e.preventDefault();
   const {action:a,id:k,i}=target.dataset,p=person(k);
   try{
+    if(activeProfile==='Business'&&['restore','wipe','profile','sample'].includes(a)){
+      if(waiting()){notify('Cancel or finish pending Business messages before leaving this workspace.');return}
+      if(['restore','wipe','sample'].includes(a))jobs.clear()
+    }
     if(['people','drafts','occasions','insights'].includes(a)){go(a);return}
     if(['bulk','folder','standalone','readBackup','readCSV','batchNone','batchSafe','batchPage','batchNext','batchBack','applyBulk'].includes(a)){await bulkAction(a);return}
     switch(a){
+      case 'setup':setupGuide();break;
+      case 'examples':queryHelp();break;
+      case 'askExample':closePop();applyWords(questions[i][1]);break;
+      case 'disconnect':sources.delete(data);peopleView();notify('Folder removed from this tab. Imported activity stays in your list.');break;
+      case 'refresh':await refreshBackup();break;
+      case 'reviewAuto':reclassify();break;
+      case 'business':businessSetup();break;
+      case 'cancelBusiness':for(const j of jobs.values())if(j.p.id===k&&j.owner===data&&j.state==='Waiting')jobs.delete(j.to);render();break;
       case 'prefs':prefs();break;
       case 'install':if(installEvent){await installEvent.prompt();installEvent=null;closePop()}break;
       case 'profile':switchProfile();break;
       case 'export':downloadExcel();break;
       case 'holiday':audience();break;
-      case 'event':eventName=eventName==='Christmas'?'New Year':'Christmas';chosen.clear();peopleView();break;
+      case 'event':eventName=eventName==='Christmas'?'New Year':'Christmas';if(f.smart?.event)f=defaults();chosen.clear();peopleView();break;
       case 'quick':applyWords(quickQueries[i][1]);break;
       case 'chart':{
         const {kind,value}=target.dataset;f=defaults();
@@ -305,9 +318,9 @@ document.addEventListener('click',async e=>{
       case 'setGroup':for(let row of available()){row.group=$('#target').value;row.manual=true;row.auto=false}chosen.clear();done();break;
       case 'queries':queries();break;
       case 'saveQuery':{
-        let label=$('#listName').value.trim();if(!label||data.queries.some(r=>r.label===label))throw Error('Choose a new list name.');
+        let label=$('#listName').value.trim();if(f.invalid)throw Error('Fix the query before saving it.');if(!label||data.queries.some(r=>r.label===label))throw Error('Choose a new list name.');
         data.queries.push({label,f:structuredClone(f)});done();notify('List saved in this session.');break}
-      case 'useQuery':f={...defaults(),...structuredClone(data.queries[i].f)};chosen.clear();closePop();peopleView();break;
+      case 'useQuery':f={...defaults(),...structuredClone(data.queries[i].f)};if(['Christmas','New Year'].includes(f.smart?.event))eventName=f.smart.event;chosen.clear();closePop();peopleView();break;
       case 'dropQuery':data.queries.splice(+i,1);done();break;
       case 'calendar':makeCalendar();break;
       case 'compose':compose(available(),f.smart?.birth||f.birth==='today'||f.birth==='week'||f.birth==='fortnight'||f.birth==='month'?'Birthday':null);break;
@@ -315,7 +328,8 @@ document.addEventListener('click',async e=>{
       case 'generate':generateDrafts();break;
       case 'pickDraft':index=+i;drafts();break;
       case 'open':{
-        let d=data.drafts[index],r=person(d.id);if(!demo&&!r.mute&&d.state==='Ready')window.open(wa(r.phone,d.msg),'_blank','noopener,noreferrer');break}
+        let d=data.drafts[index],r=person(d.id);if(jobs.get(r.phone)?.owner===data&&['Submitting','Waiting'].includes(jobs.get(r.phone).state))throw Error('A Business message is pending for this number.');
+        if(!demo&&!r.mute&&d.state==='Ready')window.open(wa(r.phone,d.msg),'_blank','noopener,noreferrer');break}
       case 'copy':{
         try{await navigator.clipboard.writeText(data.drafts[index].msg);notify('Greeting copied. Check the recipient before pasting.')}
         catch{$('#msg').select();notify('Copy the selected message using your device’s Copy command.')}break}
@@ -330,5 +344,5 @@ document.addEventListener('click',async e=>{
     }
   }catch(err){let out=$('#err')||$('#issue');if(out)out.textContent=err.message;else notify(err.message)}
 });
-window.addEventListener('beforeunload',e=>{if(hasUnsaved()){e.preventDefault();e.returnValue=true}});
+window.addEventListener('beforeunload',e=>{if(hasUnsaved()||waiting()){e.preventDefault();e.returnValue=true}});
 setupV3();start();render();

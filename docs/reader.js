@@ -1,4 +1,6 @@
 'use strict';
+if(typeof module==='undefined')importScripts('./signals.js');
+const trend=typeof module==='undefined'?Signals:require('./signals.js');
 // Narrow read-only SQLite 3 table walker. Only projects fields needed for conversation statistics.
 // Runs in a dedicated worker. No SQL execution, attachments, ZTEXT or third party scripts.
 const requireValid=(ok,msg='Unsupported or incomplete SQLite snapshot. Use a completed backup or CSV.')=>{if(!ok)throw Error(msg)};
@@ -145,11 +147,11 @@ function scan(source,now,progress=()=>{}){
     if(!Number.isFinite(ts)||ts<252460800||ts>6000000000){counts.invalid++;return}
     const d=new Date((ts+978307200+3600)*1000).toISOString().slice(0,10);
     if(d>now){counts.invalid++;return}
-    t.count++;if(r.ZISFROMME)t.sent++;else t.received++;
+    trend.track(t,d,r.ZISFROMME?'out':'in',ts,now);t.count++;if(r.ZISFROMME)t.sent++;else t.received++;
     if(!t.first||d<t.first)t.first=d;if(t.last<d)t.last=d;if(d>=firstDay)t.days.add(d)
   });
   const entries=[...sessions.values()].filter(x=>x.activity.count);
-  for(const x of entries)x.activity.days=[...x.activity.days].sort();
+  for(const x of entries){x.activity.days=[...x.activity.days].sort();trend.final(x.activity)}
   return {entries,counts}
 }
 function fileSource(file){

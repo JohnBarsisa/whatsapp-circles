@@ -1,4 +1,5 @@
 'use strict';
+const Signals=require('./docs/signals.js');
 const {DatabaseSync}=require('node:sqlite');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const Bulk=require('./docs/bulk.js'),{today,iso}=require('./docs/core.js');
@@ -81,7 +82,7 @@ function extract(file,now=today()){
       if(typeof r.stamp!=='number'||!Number.isFinite(r.stamp)||r.stamp<252460800||r.stamp>6000000000){counts.invalid++;continue}
       const d=iso((r.stamp+978307200+3600)*1000);
       if(d>now){counts.invalid++;continue}
-      Bulk.add(x.t,d,r.mine?'out':'in',now)
+      Bulk.add(x.t,d,r.mine?'out':'in',now);Signals.track(x.t,d,r.mine?'out':'in',r.stamp,now)
     }
     const entries=[];
     for(const {phone,name,uncertain,t} of sessions.values()){

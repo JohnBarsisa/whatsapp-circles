@@ -1,6 +1,7 @@
 'use strict';
 const Season=(()=>{
   const core=typeof module==='undefined'?{today,dateGap,stats}:require('./core.js');
+  const signals=typeof module==='undefined'?Signals:require('./signals.js');
   const categories=[
     [/\b(close|immediate)\s+family\b/g,['Close family']],
     [/\b(close|best)\s+friends?\b/g,['Close friends']],
@@ -17,6 +18,52 @@ const Season=(()=>{
     let s=input.trim().toLowerCase().replace(/[’']/g,'').replace(/\s+/g,' ');
     if(!s)throw Error('Type a query or use a shortcut below.');
     const take=(re,fn)=>{s=s.replace(re,(...args)=>{fn(...args);return ' '})};
+    // Accept common spoken forms. Any words left over still produce an error.
+    s=s.replace(/\b(?:business contacts?|businesses|professional contacts?|work contacts?|work colleagues?)\b/g,'work')
+       .replace(/\b(?:service providers?|suppliers?)\b/g,'vendors')
+       .replace(/\b(?:loved ones|inner circle)\b/g,'close family and close friends')
+       .replace(/\b(?:best mates?|mates|pals|buddies)\b/g,'friends')
+       .replace(/\b(?:anyone|people|contacts?) i(?:ve)? (?:already )?(?:wished|greeted|sent (?:a )?greetings? to)\b/g,'already greeted')
+       .replace(/\b(?:i |we )?(?:havent|have not|didnt|did not) (?:yet )?(?:wished|greeted|sent greetings? to)(?: yet)?\b/g,'not yet greeted')
+       .replace(/\b(?:and |but )?(?:exclude|excluding|skip|except|leave out)\s+(?:those |people |contacts |anyone )?(?:who )?(?:ive |i )?already (?:greeted|wished|messaged|sent greetings? to)\b/g,' not yet greeted')
+       .replace(/\b(?:have not|did not|didnt|dont)\b/g,'havent')
+       .replace(/\b(?:spoken|talked|chatted|messaged|texted|heard from|been in touch)\s+(?:with |to )?(?:for |in )?(?:the )?(?:last |past )?/g,m=>m.replace(/texted|heard from|been in touch/,'spoken'))
+       .replace(/\b(?:i |we )?used to (?:talk|chat|speak)(?: to)?(?: a lot| often)?\b/g,'previously active')
+       .replace(/\b(?:texted|text|talk|speak|chat|communicate|message) (?:to |with )?(?:the )?(?:most|a lot)\b/g,'most active')
+       .replace(/\b(?:talk|chat|speak|text) (?:with |to )?(?:very )?often\b/g,'often')
+       .replace(/\b(?:lost touch with|fallen out of touch with|gone quiet|not been in touch with|havent been in touch with)\b/g,'quiet')
+       .replace(/\b(?:excluding|except|without|but not|minus) (?:anyone |people )?(?:i )?(?:already greeted|already wished)\b/g,'not yet greeted')
+       .replace(/\b(?:(?:and )?exclude|excluding|except|skip|leave out)\s+(?:anyone |people )?(?:who )?already greeted\b/g,'not yet greeted')
+       .replace(/\b(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve) (days?|weeks?|months?|years?)\b/g,(m,u)=>({a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12})[m.split(' ')[0]]+' '+u)
+       .replace(/\b(?:merry|happy|but(?! not)|very|please|usually|normally|mostly|more often|really|just|also|whom|we|our|between us|can you|could you|give me|bring up|all of|those|they|them)\b/g,' ')
+       .replace(/[,;:]/g,' ').replace(/\s+/g,' ').trim();
+    take(/\b(?:top|first) (\d+)\b/,(_,n)=>{
+      if(+n<1||+n>5000)throw Error('Choose between 1 and 5,000 people.');
+      q.limit=+n;q.rank=true
+    });
+    take(/\b(?:i was |we were |were |used to be )?(?:close(?: to)?|active|in touch|talked a lot|chatted a lot) earlier this year\b/,()=>q.earlier='year');
+    take(/\b(?:used to (?:talk|chat|speak)(?: to)?(?: a lot| often)?|used to be close(?: to)?|previously close|previously active)\b/,()=>q.earlier='prior');
+    take(/\b(?:closest|most active|strongest (?:connections|relationships)|most contacted|in order of closeness|by closeness)\b/,()=>q.rank=true);
+    take(/\b(?:closeness|activity|connection)?\s*score (?:of )?(?:at least |above |over |>= ?)?(\d+)\+?/, (m,n)=>{
+      q.score=+n+(/\b(?:above|over)\b/.test(m)?1:0);if(q.score>100)throw Error('Scores range from 0 to 100.')
+    });
+    take(/\b(?:i (?:start|initiate|reach out|message|text|contact)(?: the)?(?: conversations?| chats?)?(?: first| more)?|i go first)\b(?! (?:to|in|for|with|the last))/,()=>q.starter='mine');
+    take(/\b(?:(?:who |that )?(?:start|initiate|reach out|message|text|contact)(?: me| the)?(?: conversations?| chats?)? (?:first|more)|start conversations|initiate chats)\b/,()=>q.starter='theirs');
+    take(/\b(?:one way)\b/,()=>q.one=true);
+    take(/\b(?:need(?:s)? review|uncertain|to review)\b/,()=>q.review=true);
+    s=s.replace(/\b(?:and |or )?already greeted\b/g,(word,index,raw)=>/\b(except|exclude|excluding|leave out|skip|without|minus)\b/.test(raw.slice(0,index))?'not yet greeted':word);
+    take(/\b(?:already greeted|already wished|marked done)\b/,()=>q.completed=true);
+    take(/\b(?:from nigeria|in nigeria|nigerian(?: numbers?)?)\b/,()=>q.code='+234');
+    take(/\b(?:from (?:the )?uk|in (?:the )?uk|uk numbers?)\b/,()=>q.code='+44');
+    take(/\b(?:country code|starting with) \+?(\d{1,4})\b/,(_,n)=>q.code='+'+n);
+    if(q.earlier)q.tags.push('8+ active days in a past month'+(q.earlier==='year'?' this year':''));
+    if(q.rank)q.tags.push((q.limit?'Top '+q.limit+' · ':'')+'By closeness score');
+    if(q.starter)q.tags.push((q.starter==='mine'?'I start':'They start')+' more days · 3+ known');
+    if(q.score!==undefined)q.tags.push('Score ≥ '+q.score);
+    if(q.review)q.tags.push('Check suggestions');
+    if(q.completed)q.tags.push('Done or scheduled');
+    if(q.code)q.tags.push(q.code);
+
     take(/\b(?:not yet greeted|not greeted|not yet sent|not messaged yet|havent greeted|ungreeted|still to greet|not done|remaining)\b/,()=>q.pending=true);
     take(/\b(?:christmas|xmas|new year|birthday greetings)\b/,m=>{q.event=m==='new year'?'New Year':m==='birthday greetings'?'Birthday':'Christmas'});
     take(/\b(?:birthdays?|born)\s*(?:in (?:the )?)?(today|tomorrow|this month|this week|next (?:\d+ )?(?:days?|weeks?))?\b/,(_,v)=>{q.birth=v||'known'});
@@ -34,6 +81,7 @@ const Season=(()=>{
     if(q.quiet&&!q.span)q.span=90;
     if(q.span===0||q.span>36500)throw Error('Use a positive date range up to 100 years.');
     if(q.unknown&&(q.known||q.days||q.quiet||q.span||q.count||q.one||q.mutual))throw Error('Choose either no chat data or an activity filter.');
+    s=s.replace(/\b(?:leave out|apart from)\b/g,'except');
     const parts=s.split(/\b(?:except|excluding|exclude|but not|without|minus|skip)\b/);
     let any=false;
     parts.forEach((part,i)=>{
@@ -41,7 +89,7 @@ const Season=(()=>{
       for(const [pattern,names] of categories)part=part.replace(pattern,()=>{arr.push(...names);return ' '});
       if(i&&!arr.length)throw Error('Name a circle to exclude, such as work or vendors.');
       if(/\b(all|everyone|everybody|anyone|contacts|people)\b/.test(part))any=true;
-      part=part.replace(/\b(all|everyone|everybody|anyone|contacts?|people|and|or|my|show|select|me|who|with|from|i|ive|to|the|for|in|of|that|have|had|has|list|find|please|greet|greeting|greetings|send|only|since|on|is|are|in touch|chats?|at least|more than)\b/g,' ').replace(/[,?.!+&]/g,'').trim();
+      part=part.replace(/\b(all|everyone|everybody|anyone|contacts?|people|and|or|my|show|select|which|whose|about|their|ago|during|ive|yet|me|who|with|from|i|ive|to|the|for|in|of|that|have|had|a|has|list|find|please|greet|greeting|greetings|send|only|since|on|is|are|in touch|chats?|at least|more than)\b/g,' ').replace(/[,?.!+&]/g,'').trim();
       if(part)throw Error('Unrecognised words “'+part+'”. Try a shortcut or use the name search below.')
     });
     q.include=[...new Set(q.include)];q.exclude=[...new Set(q.exclude)];
@@ -55,6 +103,7 @@ const Season=(()=>{
     if(q.mutual)q.tags.push('Two-way');
     if(q.unknown)q.tags.push('No chat data');
     if(q.known&&!q.span&&!q.days)q.tags.push('With chat data');
+    if(q.pending&&q.completed)throw Error('Choose greeted or still to greet.');
     if(q.pending)q.tags.push('Still to greet');
     if(!q.tags.length&&!any)throw Error('Choose a group or filter, or type everyone.');
     return q
@@ -63,6 +112,14 @@ const Season=(()=>{
     if(!q)return true;
     if(q.include.length&&!q.include.includes(p.group)||q.exclude.includes(p.group))return false;
     const a=p.activity,s=core.stats(p,now);
+    if(q.code&&!p.phone?.startsWith(q.code)||q.review&&!(p.auto||p.multi||p.group==='Unsorted'))return false;
+    if(q.starter||q.earlier||q.rank||q.score!==undefined){
+      if(!a)return false;
+      const m=signals.metrics(a,now);
+      if(q.score!==undefined&&m.score<q.score)return false;
+      if(q.earlier&&(q.earlier==='year'?m.peak:m.prior)<8)return false;
+      if(q.starter&&(m.mine+m.theirs<3||m[q.starter]<=(m.mine+m.theirs)/2))return false
+    }
     if(q.known&&!a||q.unknown&&a)return false;
     if(q.span&&(!a||(q.quiet?s.age<q.span:s.age>=q.span)))return false;
     if(q.days&&s.days<q.days||q.count&&(!a||a.count<q.count))return false;

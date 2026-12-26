@@ -11,7 +11,7 @@ const file=(src,name='example.csv')=>new File([src],name);
 test('iMazing CSV with embedded quotes, commas and line breaks discards text',async()=>{
   const res=await Bulk.readCSV([file(csv)],{now});
   assert.equal(res.entries.length,1);assert.equal(res.entries[0].phone,num);
-  assert.deepEqual(res.entries[0].activity,{count:2,sent:1,received:1,days:['2026-12-24',now],first:'2026-12-24',last:now});
+  assert.deepEqual(res.entries[0].activity,{count:2,sent:1,received:1,days:['2026-12-24',now],months:{'2026-12':{days:2,mine:1,theirs:1}},first:'2026-12-24',last:now});
   assert.equal(JSON.stringify(res).includes('very private'),false);
   const [r]=Bulk.prepare(res,[],now);assert.equal(r.selected,false);assert.equal(r.group,'Close family')
 });

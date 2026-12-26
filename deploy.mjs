@@ -11,15 +11,15 @@ if(args.length!==1||!['--public','--private','--check'].includes(args[0])){
 }
 const folder=mkdtempSync(join(tmpdir(),'whatsapp-circles-'));
 mkdirSync(join(folder,'docs'));
-for(const file of ['docs/index.html','docs/style.css','docs/app.js','docs/core.js','docs/sw.js','docs/reader.js','docs/workspace.js','docs/season.js','docs/excel.js','docs/folder.js','docs/icon-192.png','docs/icon-512.png','docs/app.webmanifest','docs/bulk.js','docs/import.js','backup.cjs','desktop.cjs','Start-Circles.cmd','v2.test.cjs','v3.test.cjs','README.md','test.js','deploy.mjs','.gitignore']){
+for(const file of ['cloud.cjs','v4.test.cjs','docs/signals.js','docs/guide.js','docs/writing.js','docs/business.js','docs/index.html','docs/style.css','docs/app.js','docs/core.js','docs/sw.js','docs/reader.js','docs/workspace.js','docs/season.js','docs/excel.js','docs/folder.js','docs/icon-192.png','docs/icon-512.png','docs/app.webmanifest','docs/bulk.js','docs/import.js','backup.cjs','desktop.cjs','Start-Circles.cmd','v2.test.cjs','v3.test.cjs','README.md','test.js','deploy.mjs','.gitignore']){
   copyFileSync(join(src,file),join(folder,file))
 }
 writeFileSync(join(folder,'docs','.nojekyll'),'');
 const run=(bin,argv,input)=>execFileSync(bin,argv,{cwd:folder,stdio:[input?'pipe':'ignore','inherit','inherit'],input});
 run(process.execPath,['--check','docs/app.js']);
-run(process.execPath,['--test','test.js','v2.test.cjs','v3.test.cjs']);
+run(process.execPath,['--test','test.js','v2.test.cjs','v3.test.cjs','v4.test.cjs']);
 run('git',['init','-b','main']);
-run('git',['add','--','docs','README.md','test.js','deploy.mjs','.gitignore','backup.cjs','desktop.cjs','Start-Circles.cmd','v2.test.cjs','v3.test.cjs']);
+run('git',['add','--','docs','README.md','test.js','deploy.mjs','.gitignore','cloud.cjs','backup.cjs','desktop.cjs','Start-Circles.cmd','v2.test.cjs','v3.test.cjs','v4.test.cjs']);
 run('git',['status','--short']);
 console.log('Prepared clean source in',folder);
 if(args[0]==='--check')process.exit(0);

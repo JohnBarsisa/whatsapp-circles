@@ -1,10 +1,21 @@
-# Circles V3 | Personal WhatsApp greetings
+# Circles V4 | Personal WhatsApp greetings
 
 [Open the web app](https://johnbarsisa.github.io/whatsapp-circles/) · [Download the Windows project](https://github.com/JohnBarsisa/whatsapp-circles/archive/refs/heads/main.zip)
 
-Choose a completed iPhone backup or a batch of WhatsApp CSV files. Circles summarises available direct conversations, suggests circles, and prepares personal greetings. It keeps names, numbers, counts, first and last dates, and up to 90 recent active dates. It does not create a searchable message archive, restore messages into WhatsApp, or send anything automatically.
+Choose a completed iPhone backup or a batch of WhatsApp CSV files. Circles summarises available direct conversations, suggests circles, and prepares personal greetings. It keeps names, numbers, counts, first and last dates, and up to 90 recent active dates. It does not create a searchable message archive, restore messages into WhatsApp, or send personal WhatsApp messages automatically.
 
-## Christmas greetings in the browser
+## First run
+
+Select **Get started** to see the connection guide or **Try sample list** to test with fictional data. In the sample choose **Reconnect**, then open a name to see why they matched. Use **Try a query** for more examples. The default switches to New Year from 26 December through 7 January. Change it on the greeting banner at any time.
+
+- **Refresh backup** re-reads a selected compatible folder after a fresh Apple Devices backup. It works while the tab is open and your browser allows access. Review the results and choose **Apply import**. The directory handle is held in memory for this workspace only. **Disconnect** releases the app reference. Revoke site permissions separately in the browser if needed. Refresh merges by number and leaves absent contacts in place. CSV and standalone files must be selected again.
+- **Check suggestions** lets you review and confirm labels. A saved manual label takes priority. Frequent two-way conversations with 25+ active days, at least 35 messages each way and at least 28% in each direction can suggest Close friends. Check especially for colleagues or service providers. Family suggestions use names.
+- **Closeness score** is a descriptive interaction score. Up to 40 points come from active days in 90, 25 from recency, 20 from balance of known directions and 15 from total volume. No history means no score. Open a person to see their evidence.
+- New bulk imports store aggregate daily-start counts by month for this and the previous calendar year. A start is the earliest recorded message on a date. Unknown timestamps and tied first senders are omitted. The starter filter requires three known days. A fresh import may be needed for older saved lists. “Close earlier this year” requires at least eight active days in a completed month this year. Missing data is not evidence of silence.
+- In **Write greetings → Writing assistant**, choose a tone. **Suggest wording** runs offline. **Use on-device AI** uses the browser Prompt API when available and may need a model download. Only a tone, group and occasion go into the model prompt. Names are inserted afterwards. Review all drafts.
+- **Occasions** provides recurring calendar reminders. A dashboard reminder also appears for birthdays or holidays due in the next seven days. Install calendar alerts using the downloaded .ics file if you need alerts while the app is closed.
+
+## Seasonal greetings in the browser
 
 1. Open [Circles](https://johnbarsisa.github.io/whatsapp-circles/) in a full browser. **Try sample list** uses fictional people with WhatsApp disabled. **Exit sample** before using your own data.
 2. For a quick start, choose **Import contacts** with a vCard (.vcf) and **Suggest from names**. For activity, choose **Import chats** as described below. You can do both, starting with contacts for the best names and birthdays.
@@ -22,9 +33,9 @@ Choose a completed iPhone backup or a batch of WhatsApp CSV files. Circles summa
 - Friends with at least 20 messages
 - Birthdays in the next 14 days
 
-The query box understands a limited English vocabulary. It shows the filters it recognised. If a phrase is unsupported, the previous results stay visible and you’ll see a warning. Use the separate search field to find names or numbers. An activity filter needs chat history. **Insights** has clickable charts for circles, activity and progress. **Excel** exports the selection or matching rows in a readable .xlsx file including phone numbers. Store it privately.
+The query box understands a limited English vocabulary. It shows the filters it recognised. An unrecognised phrase clears the results until you correct it or reset the filters. Use the separate search field to find names or numbers. An activity filter needs chat history. **Insights** has clickable charts for circles, activity and progress. **Excel** exports the selection or matching rows in a readable .xlsx file including phone numbers. Store it privately.
 
-Open **Personal ▾** for display settings and an independent Business workspace. Save each workspace separately. Business supports compatible CSV and contact cards. Switching workspaces does not sign into WhatsApp or change your sending account. This app has no WhatsApp Web QR login, live chat sync or background sending.
+Open **Personal ▾** for display settings and an independent Business workspace. Save each workspace separately. Business supports compatible CSV and contact cards. Switching workspaces does not sign into WhatsApp or change your sending account. This app has no WhatsApp Web QR login, live chat sync or unattended personal sending.
 
 ## On Windows
 
@@ -121,11 +132,40 @@ GitHub Pages serves the static application. The browser accesses selected files 
 
 ## Development
 
-Use Node.js 24 LTS or newer for `node --test test.js v2.test.cjs v3.test.cjs`. No package installation or build is needed. From this source tree run `python -m http.server 8000 --bind 127.0.0.1 --directory docs` and visit http://localhost:8000. Use HTTPS in production. Only the contents of docs are needed at the web root. Deploy from main, folder /docs. Change the version in docs/sw.js when updating cached assets.
+Use Node.js 24 LTS or newer for `node --test test.js v2.test.cjs v3.test.cjs v4.test.cjs`. No package installation or build is needed. From this source tree run `python -m http.server 8000 --bind 127.0.0.1 --directory docs` and visit http://localhost:8000. Use HTTPS in production. Only the contents of docs are needed at the web root. Deploy from main, folder /docs. Change the version in docs/sw.js when updating cached assets.
 
-## Business phase proposal
+## Business setup
 
-Keep a separate business database and server, separate from the personal file. Require authenticated access and register the business phone with Meta. Store its access token on the server. Collect each recipient's voluntary opt-in, allowed topics, source and timestamp. Never copy the personal list as business consent. Check eligibility and opt-outs both when preparing and when dispatching. Require approved templates for business-initiated messages outside the service window. Preview the actual audience and content for approval. Add a time-zone-aware scheduler, a unique recipient/occasion/year key, an outbox, rate limits, verified callbacks and suppression on opt-out. Reconcile uncertain delivery before retrying. This release has no business credentials, worker or automatic dispatch.
+The public site has a simulation with a fictional customer. Go to **Personal → Switch to Business → Business API → Practice with sample**. The sample never calls Meta. In the live workflow Circles uses the official WhatsApp Business Platform Cloud API for sending. It does not retrieve personal chats, register a new number, or migrate your existing WhatsApp account.
+
+### Local connection on Windows
+
+1. Use a registered Cloud API business sender and an approved **marketing** template with a single text BODY. Circles supports either no substitution or a single positional name variable `{{1}}`. No media, footer or buttons. Get the WhatsApp Business Account ID, phone number ID, template language code and a supported Graph API version from your Meta app. Use a token authorised for that business with `whatsapp_business_management` and `whatsapp_business_messaging`. Only use a number and content you are authorised to manage.
+2. Extract the [project ZIP](https://github.com/JohnBarsisa/whatsapp-circles/archive/refs/heads/main.zip). Use Node 24 or later. Open PowerShell in that folder. Supply credentials only on your own trusted PC. This example prompts for the access token without saving it in shell history. Keep the PowerShell window open.
+
+```powershell
+$env:CIRCLES_GRAPH_VERSION = Read-Host 'Graph API version including v and decimal'
+$env:CIRCLES_WABA_ID = Read-Host 'WhatsApp Business Account ID'
+$env:CIRCLES_PHONE_ID = Read-Host 'Phone number ID'
+$env:CIRCLES_TEMPLATE = Read-Host 'Approved marketing template name'
+$env:CIRCLES_LANGUAGE = Read-Host 'Exact template language code'
+$secret = Read-Host 'Meta token' -AsSecureString
+try {
+  $env:CIRCLES_META_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+  node desktop.cjs
+} finally {
+  Remove-Item Env:CIRCLES_META_TOKEN -ErrorAction SilentlyContinue
+  $secret.Dispose()
+}
+```
+
+3. Use the randomly generated local URL. **Personal → Switch to Business**. Import your Business contacts separately. Mark opt-outs as excluded. Select the correct occasion and tick 1–25 eligible contacts who specifically opted in to this type of message. Do not use a personal list as evidence of business consent. Review the [Business Messaging Policy](https://business.whatsapp.com/policy).
+4. **Business API → Verify with Meta** reads your configured sender and approved template. Check the exact previews and recipient numbers. Only proceed when all recipients share the opt-in source and date you record. Specify a time in the computer’s local time zone or leave blank for immediate dispatch. Confirming sends a real request for each recipient and Meta charges may apply.
+5. Keep the tab and computer awake. Cancel a waiting item from **People → Business activity**. Review opt-outs yourself before each run and apply them immediately. Circles does not monitor incoming replies. Closing the tab discards waiting jobs. Submitted requests cannot be recalled. Jobs more than two minutes late are stopped. The launcher blocks repeat attempts per template and number during the same launcher session only. Use one tab. No automatic retries. Verify uncertain attempts in WhatsApp Manager before any retry.
+6. Accepted requests are marked Done for the selected occasion, with the consent note in the encrypted export after you save again. Acceptance does not prove delivery. This local pilot has no webhook receipts or durable background worker. It has been tested with simulated Meta responses only. Start with an opted-in test recipient you control. Keep tokens out of source control, screenshots, uploaded files and public sites.
+
+See Meta’s [phone numbers](https://www.postman.com/meta/whatsapp-business-platform/request/e9ady51/get-phone-numbers) and [template messages](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text) references.
+
 
 ## Official references
 
